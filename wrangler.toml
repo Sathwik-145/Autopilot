@@ -1,0 +1,8 @@
+name = "autopilot-worker"
+main = "worker/src/index.js"
+compatibility_date = "2025-01-01"
+[triggers]
+crons = ["* * * * *"]
+[vars]
+SUPABASE_URL = "https://YOUR-PROJECT-REF.supabase.co"
+MAIL_FROM = "you@yourdomain.com"

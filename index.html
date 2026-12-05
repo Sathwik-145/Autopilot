@@ -1,0 +1,77 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Autopilot — YouTube &amp; Instagram on autopilot</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Plan, write, schedule and publish YouTube videos, Shorts and Instagram Reels automatically.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0c1a;--card:#151732;--ink:#f0f1ff;--mut:#a0a5cf;--line:#2a2d55;--a:#7c5cff;--b:#ff4f81}
+@media(prefers-color-scheme:light){:root{--bg:#f6f7ff;--card:#fff;--ink:#14163a;--mut:#5b6091;--line:#dfe2fb}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif}
+.g{background:linear-gradient(135deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.w{max-width:1040px;margin:auto;padding:0 20px}header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+.logo{font-weight:800;font-size:22px}button,input,select,textarea{font:inherit;color:inherit}
+.btn{background:linear-gradient(135deg,var(--a),var(--b));color:#fff;border:0;border-radius:12px;padding:12px 22px;font-weight:600;cursor:pointer}
+.btn.o{background:transparent;border:1px solid var(--line);color:var(--ink)}.btn.s{padding:6px 12px;font-size:13px}
+.hero{text-align:center;padding:70px 0 50px}.hero h1{font-size:clamp(36px,6vw,64px);line-height:1.08;margin:0 0 18px;font-weight:800}
+.hero p{color:var(--mut);max-width:620px;margin:0 auto 28px;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}.c h3{margin:6px 0}.c p{color:var(--mut);margin:0}
+.sec{padding:40px 0}.sec h2{font-size:30px;text-align:center;margin:0 0 26px}.step{font-size:28px;font-weight:800}
+input,select,textarea{width:100%;background:transparent;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:4px 0 12px}textarea{min-height:90px}
+label{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}.hide{display:none!important}
+.modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:9}.modal .c{width:min(400px,100%)}
+nav{display:flex;gap:6px;overflow-x:auto;margin:10px 0 18px}nav button{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:8px 16px;cursor:pointer;white-space:nowrap}nav button.on{background:linear-gradient(135deg,var(--a),var(--b));color:#fff;border-color:transparent}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1;min-width:180px}.it{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}
+.pill{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--mut)}.pill.ok{color:#2ecc8f;border-color:#2ecc8f}.pill.bad{color:#ff6b6b;border-color:#ff6b6b}.m{color:var(--mut);font-size:13px}
+footer{text-align:center;color:var(--mut);padding:40px 0;font-size:13px}
+</style></head><body>
+<div id="landing"><div class="w"><header><div class="logo">⚡ <span class="g">Autopilot</span></div><div><button class="btn o" onclick="auth('in')">Sign in</button> <button class="btn" onclick="auth('up')">Get started</button></div></header>
+<div class="hero"><h1>Your YouTube &amp; Instagram,<br><span class="g">running on autopilot</span></h1><p>Type today's idea. Claude writes the title, description, tags and pinned comment, schedules it, and publishes it for you.</p><button class="btn" onclick="auth('up')">Start free</button></div>
+<div class="sec"><h2>Everything in one place</h2><div class="grid">
+<div class="c"><div class="step">🎬</div><h3>One-click daily video</h3><p>Describe the video once. Claude does the rest.</p></div>
+<div class="c"><div class="step">✍️</div><h3>Titles, descriptions, pinned comments</h3><p>SEO-ready copy for every upload.</p></div>
+<div class="c"><div class="step">🗓</div><h3>Shorts &amp; Reels scheduling</h3><p>Pick a time. It posts while you sleep.</p></div>
+<div class="c"><div class="step">🔗</div><h3>Multiple accounts</h3><p>Add channels and Instagram usernames.</p></div>
+<div class="c"><div class="step">🔑</div><h3>Bring your own Claude</h3><p>Each user connects their own key.</p></div>
+<div class="c"><div class="step">📬</div><h3>Email alerts</h3><p>Get notified when a post goes live.</p></div></div></div>
+<div class="sec"><h2>How it works</h2><div class="grid"><div class="c"><div class="step g">1</div><h3>Connect</h3><p>Add your channel or @username.</p></div><div class="c"><div class="step g">2</div><h3>Prompt</h3><p>Write today's idea.</p></div><div class="c"><div class="step g">3</div><h3>Relax</h3><p>It generates, schedules and publishes.</p></div></div></div>
+<footer>© Autopilot</footer></div></div>
+
+<div id="modal" class="modal hide"><div class="c"><h2 id="mt" style="margin-top:0"></h2><label>Email</label><input id="em" type="email"><label>Password</label><input id="pw" type="password"><button class="btn" style="width:100%" onclick="go()" id="mb"></button><p class="m" id="me"></p><p class="m"><a href="#" onclick="closeM();return false" style="color:var(--mut)">Cancel</a></p></div></div>
+
+<div id="app" class="w hide"><header><div class="logo">⚡ <span class="g">Autopilot</span></div><div><span class="m" id="who"></span> <button class="btn o s" onclick="out()">Log out</button></div></header><nav id="nav"></nav>
+<section id="v-today"><div class="c"><h3 style="margin-top:0">🚀 Start today's video</h3><div class="row"><div><label>Account</label><select id="acc"></select></div><div><label>Format</label><select id="fmt"><option value="video">Long video</option><option value="short">Short</option><option value="reel">Reel</option></select></div><div><label>Publish at</label><input id="at" type="datetime-local"></div></div>
+<label>Video file URL (optional)</label><input id="vu" placeholder="https://… (hosted video for upload)"><label>Prompt for Claude</label><textarea id="pr" placeholder="Today's video: 5 budget travel hacks for Goa…"></textarea><button class="btn" onclick="start()">Start today's video</button> <span class="m" id="st"></span></div></section>
+<section id="v-acc" class="hide"><div class="c"><h3 style="margin-top:0">Connect account</h3><div class="row"><div><label>Platform</label><select id="pl"><option value="youtube">YouTube</option><option value="instagram">Instagram</option></select></div><div><label>Channel name / @username</label><input id="nm"></div></div><label>Niche / voice</label><input id="ni"><button class="btn" onclick="addA()">Add</button></div><div class="c" id="al" style="margin-top:14px"></div></section>
+<section id="v-q" class="hide"><div class="c" id="ql"></div></section>
+<section id="v-set" class="hide"><div class="c"><h3 style="margin-top:0">Your credentials</h3><p class="m">Stored write-only. They are never shown again and only your worker reads them.</p><label>Your Claude API key</label><input id="ak" type="password" placeholder="sk-ant-…"><label>Your Zapier webhook (publishes to YouTube / Instagram)</label><input id="zh" placeholder="https://hooks.zapier.com/…"><button class="btn" onclick="saveS()">Save</button> <span class="m" id="ss"></span></div></section>
+<section id="v-adm" class="hide"><div class="c"><h3 style="margin-top:0">Admin</h3><div id="ak2" class="m"></div><div class="row" style="margin:12px 0"><button class="btn o s" onclick="clr('published')">Clear published</button><button class="btn o s" onclick="clr('failed')">Clear failed</button></div><div id="aq"></div></div></section></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script>
+<script>
+const $=i=>document.getElementById(i),E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const db=supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_KEY);let mode="in",me=null,admin=false,accs=[];
+function auth(m){mode=m;$("mt").textContent=m==="in"?"Welcome back":"Create your account";$("mb").textContent=m==="in"?"Sign in":"Sign up";$("me").textContent="";$("modal").classList.remove("hide")}
+function closeM(){$("modal").classList.add("hide")}
+async function go(){const c={email:$("em").value.trim(),password:$("pw").value};const r=mode==="in"?await db.auth.signInWithPassword(c):await db.auth.signUp(c);if(r.error){$("me").textContent=r.error.message;return}if(!r.data.session){$("me").textContent="Check your email to confirm, then sign in.";return}closeM()}
+async function out(){await db.auth.signOut()}
+async function show(s){me=s?.user||null;$("landing").classList.toggle("hide",!!me);$("app").classList.toggle("hide",!me);if(!me)return;$("who").textContent=me.email;
+ const {data}=await db.from("profiles").select("role").eq("id",me.id).maybeSingle();admin=data?.role==="admin";
+ const t=[["today","🏠 Today"],["acc","🔗 Accounts"],["q","🗓 Queue"],["set","🔑 Credentials"]];if(admin)t.push(["adm","🛡 Admin"]);
+ $("nav").innerHTML=t.map(x=>`<button data-t="${x[0]}" onclick="tab('${x[0]}')">${x[1]}</button>`).join("");tab("today")}
+function tab(t){document.querySelectorAll("[id^=v-]").forEach(e=>e.classList.toggle("hide",e.id!=="v-"+t));document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));load()}
+const pill=s=>`<span class="pill ${s==="published"?"ok":s==="failed"?"bad":""}">${E(s)}</span>`;
+async function load(){
+ accs=(await db.from("accounts").select("*").order("created_at")).data||[];
+ $("acc").innerHTML=accs.length?accs.map(a=>`<option value="${a.id}">${E(a.platform)} · ${E(a.name)}</option>`).join(""):"<option value=''>Add an account first</option>";
+ $("al").innerHTML=accs.map(a=>`<div class="it"><div><b>${E(a.name)}</b> <span class="pill">${E(a.platform)}</span><div class="m">${E(a.niche||"")}</div></div><button class="btn o s" onclick="delA('${a.id}')">Remove</button></div>`).join("")||'<span class="m">No accounts yet.</span>';
+ const q=(await db.from("posts").select("*,accounts(name,platform)").eq("user_id",me.id).order("created_at",{ascending:false}).limit(50)).data||[];
+ $("ql").innerHTML=q.map(p=>`<div class="it"><div><b>${E(p.title||"Waiting for Claude…")}</b><div class="m">${E(p.accounts?.name)} · ${E(p.format)} · ${p.publish_at?new Date(p.publish_at).toLocaleString():"ASAP"}</div>${p.error?`<div class="m" style="color:#ff6b6b">${E(p.error)}</div>`:""}</div><div>${pill(p.status)} <button class="btn o s" onclick="delP('${p.id}')">✕</button></div></div>`).join("")||'<span class="m">Nothing queued yet.</span>';
+ if(admin){const r=await db.from("posts").select("*,accounts(name)").order("created_at",{ascending:false}).limit(100),u=await db.from("profiles").select("id");$("ak2").textContent=`${u.data?.length||0} users · ${r.data?.length||0} recent posts`;$("aq").innerHTML=(r.data||[]).map(p=>`<div class="it"><span>${E(p.title||p.prompt?.slice(0,50))}</span>${pill(p.status)}</div>`).join("")}}
+async function addA(){const n=$("nm").value.trim();if(!n)return;const r=await db.from("accounts").insert({platform:$("pl").value,name:n,niche:$("ni").value.trim()});if(r.error)alert(r.error.message);$("nm").value="";load()}
+async function delA(id){await db.from("accounts").delete().eq("id",id);load()}async function delP(id){await db.from("posts").delete().eq("id",id);load()}
+async function start(){if(!$("acc").value||!$("pr").value.trim()){alert("Choose an account and write a prompt.");return}
+ const r=await db.from("posts").insert({account_id:$("acc").value,format:$("fmt").value,prompt:$("pr").value.trim(),video_url:$("vu").value.trim()||null,publish_at:$("at").value?new Date($("at").value).toISOString():null});
+ $("st").textContent=r.error?r.error.message:"✓ Queued. Claude will write it within a minute.";if(!r.error)$("pr").value="";load()}
+async function saveS(){const r=await db.rpc("save_secrets",{k:$("ak").value.trim(),z:$("zh").value.trim()});$("ss").textContent=r.error?r.error.message:"Saved.";$("ak").value="";$("zh").value=""}
+async function clr(s){if(confirm("Delete all "+s+" posts for every user?")){await db.from("posts").delete().eq("status",s);load()}}
+db.auth.onAuthStateChange((_e,s)=>show(s));db.auth.getSession().then(({data})=>show(data.session));
+</script></body></html>
