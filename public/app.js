@@ -121,6 +121,7 @@ $("#forgot").onclick = async e => {
 };
 $("#logout").onclick = () => db.auth.signOut();
 $("#menu").onclick = () => $("#side").classList.toggle("open");
+document.addEventListener("click", e => { const s = $("#side"); if (s.classList.contains("open") && !s.contains(e.target) && !e.target.closest("#menu,#tab-more")) s.classList.remove("open"); });
 
 function showLanding() {
   $("#app").classList.add("hide"); $("#landing").classList.remove("hide");
@@ -134,8 +135,10 @@ db.auth.onAuthStateChange(async (ev, session) => {
   heroPreview?.stop(); heroPreview = null;
   $("#landing").classList.add("hide"); $("#app").classList.remove("hide");
   $("#who").textContent = S.user.email;
+  renderNav();
   fetch("/api/health").then(r => r.json()).then(h => { S.health = h; if (S.view === "dashboard" || S.view === "settings") render(); }).catch(() => {});
-  await loadAll(); route();
+  try { await loadAll(); } catch (e) { S.schemaError = e.message || String(e); }
+  route();
 });
 
 /* ---------- data ---------- */
@@ -180,8 +183,13 @@ function renderNav() {
   const counts = { automations: [S.automations.filter(a => a.active).length], accounts: [S.accounts.length], content: [attention, "alert"], studio: [toRender, "alert"] };
   $("#nav").innerHTML = VIEWS.filter(v => v !== "admin" || S.profile?.role === "admin").map(v => {
     const [n, cls] = counts[v] || [];
-    return `${v === "guide" ? '<div style="height:10px"></div>' : ""}<a href="#${v}" class="${S.view === v ? "on" : ""}">${ICON[v]}${LABEL[v]}${n ? `<span class="count ${cls || ""}">${n}</span>` : ""}</a>`;
+    return `${v === "guide" ? '<div style="height:10px"></div>' : ""}<a href="#${v}" class="${S.view === v ? "on" : ""}" title="${LABEL[v]}">${ICON[v]}${LABEL[v]}${n ? `<span class="count ${cls || ""}">${n}</span>` : ""}</a>`;
   }).join("");
+  const tabs = [["dashboard", "Home"], ["automations", "Automations"], ["content", "Content"], ["studio", "Studio"]];
+  const more = !tabs.some(([v]) => v === S.view);
+  $("#tabbar").innerHTML = tabs.map(([v, l]) => { const [n] = counts[v] || []; return `<a href="#${v}" class="${S.view === v ? "on" : ""}">${ICON[v]}${l}${n && v !== "automations" ? `<span class="count">${n}</span>` : ""}</a>`; }).join("") +
+    `<button type="button" id="tab-more" class="${more ? "on" : ""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>More</button>`;
+  $("#tab-more").onclick = () => $("#side").classList.add("open");
 }
 function render() {
   const fn = { dashboard: vDashboard, automations: vAutomations, accounts: vAccounts, content: vContent, studio: vStudio, calendar: vCalendar, activity: vActivity, guide: vGuide, settings: vSettings, admin: vAdmin }[S.view];
