@@ -42,6 +42,15 @@ create table if not exists automations(
   last_run_at timestamptz,
   created_at timestamptz default now());
 
+alter table automations add column if not exists writer text not null default 'auto';
+alter table automations add column if not exists theme text not null default 'midnight';
+alter table automations add column if not exists music boolean not null default true;
+alter table automations drop constraint if exists automations_video_source_check;
+alter table automations add constraint automations_video_source_check check(video_source in('studio','drive','ai','manual'));
+alter table automations drop constraint if exists automations_writer_check;
+alter table automations add constraint automations_writer_check check(writer in('auto','chat'));
+alter table automations alter column video_source set default 'studio';
+
 create table if not exists posts(
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
@@ -59,6 +68,11 @@ alter table posts add column if not exists needs_review boolean default false;
 alter table posts add column if not exists published_url text;
 alter table posts add column if not exists callback_token text default encode(gen_random_bytes(16),'hex');
 alter table posts add column if not exists updated_at timestamptz default now();
+alter table posts add column if not exists scenes jsonb;
+alter table posts add column if not exists writer text default 'auto';
+alter table posts add column if not exists theme text default 'midnight';
+alter table posts add column if not exists music boolean default true;
+alter table posts alter column video_source set default 'studio';
 update posts set callback_token=encode(gen_random_bytes(16),'hex') where callback_token is null;
 
 create table if not exists activity(
@@ -133,6 +147,19 @@ create policy "own automations" on automations for all using(user_id=auth.uid() 
 create policy "own posts" on posts for all using(user_id=auth.uid() or is_admin()) with check(user_id=auth.uid());
 create policy "own activity" on activity for select using(user_id=auth.uid() or is_admin());
 -- user_secrets has no policy on purpose: only the Worker (secret key) can read it.
+
+-- ---------- video storage (built-in 2D studio uploads here) ----------
+-- Public bucket so Zapier/YouTube/Instagram can download the finished MP4. Each user writes only to their own folder.
+insert into storage.buckets(id,name,public,file_size_limit) values('videos','videos',true,52428800)
+on conflict(id) do update set public=true;
+drop policy if exists "videos read" on storage.objects;
+drop policy if exists "videos insert own" on storage.objects;
+drop policy if exists "videos update own" on storage.objects;
+drop policy if exists "videos delete own" on storage.objects;
+create policy "videos read" on storage.objects for select using(bucket_id='videos');
+create policy "videos insert own" on storage.objects for insert to authenticated with check(bucket_id='videos' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy "videos update own" on storage.objects for update to authenticated using(bucket_id='videos' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy "videos delete own" on storage.objects for delete to authenticated using(bucket_id='videos' and (storage.foldername(name))[1]=auth.uid()::text);
 
 -- Make yourself admin after signing up:
 --   update profiles set role='admin' where email='you@example.com';

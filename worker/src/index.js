@@ -1,8 +1,9 @@
 // Autopilot Worker: serves the website, runs every minute, and receives callbacks.
 //
 // Pipeline for every post:
-//   pending_generation -> generating -> (rendering | needs_video | review | scheduled) -> publishing -> published
-//                                                                                     \-> failed (any step)
+//   pending_generation -> generating -> [waiting_chat -> written -> routing] ->
+//     (ready_to_render -> rendering_video | rendering | needs_video | review | scheduled) -> publishing -> published
+//   failed can happen at any step.
 //
 // Secrets (Cloudflare dashboard -> Worker -> Settings -> Variables, type "Secret"):
 //   SUPABASE_SECRET_KEY  (required)  Supabase -> Project Settings -> API keys -> secret key
@@ -10,7 +11,9 @@
 //   ANTHROPIC_KEY        (optional)  fallback Claude API key for every user
 //   ZAPIER_HOOK          (optional)  fallback publish webhook
 //   VIDEO_HOOK           (optional)  fallback AI video generator webhook
+// Binding AI (wrangler.toml [ai]) = free Cloudflare Workers AI writer, used when no Claude key is saved.
 import { nextRun } from "./schedule.js";
+import { buildPrompt, parseReply } from "../../public/prompt.js";
 
 export default {
   async scheduled(_e, env, ctx) { ctx.waitUntil(tick(env)); },
@@ -19,7 +22,7 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       if (req.method === "OPTIONS") return new Response(null, { headers: cors });
       try {
-        if (url.pathname === "/api/health") return json({ ok: true, time: new Date().toISOString(), supabase: !!env.SUPABASE_SECRET_KEY, email: !!env.BREVO_API_KEY });
+        if (url.pathname === "/api/health") return json({ ok: true, time: new Date().toISOString(), supabase: !!env.SUPABASE_SECRET_KEY, email: !!env.BREVO_API_KEY, free_ai: !!env.AI, claude_fallback: !!env.ANTHROPIC_KEY });
         if (url.pathname === "/api/kick" && req.method === "POST") { ctx.waitUntil(tick(env)); return json({ ok: true }); }
         if (url.pathname === "/api/callback" && req.method === "POST") return await callback(req, env);
         return json({ error: "Not found" }, 404);
@@ -81,7 +84,7 @@ const callbackUrl = env => (env.SITE_URL || "").replace(/\/$/, "") + "/api/callb
 // ---------- main loop ----------
 async function tick(env) {
   secretCache.clear();
-  const steps = [scheduleAutomations, recoverStuck, generate, publish];
+  const steps = [scheduleAutomations, recoverStuck, generate, route, publish];
   for (const step of steps) { try { await step(env); } catch (e) { console.log(step.name, e.message); } }
 }
 
@@ -103,7 +106,8 @@ async function scheduleAutomations(env) {
 async function queueFromAutomation(env, a, when) {
   const rows = Array.from({ length: a.per_run || 1 }, () => ({
     user_id: a.user_id, account_id: a.account_id, automation_id: a.id, format: a.format, prompt: a.topic,
-    video_source: a.video_source, needs_review: a.approval === "review", publish_at: when.toISOString(), status: "pending_generation"
+    video_source: a.video_source, needs_review: a.approval === "review", writer: a.writer || "auto", theme: a.theme || "midnight", music: a.music !== false,
+    publish_at: when.toISOString(), status: "pending_generation"
   }));
   await sb(env, "posts", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(rows) });
 }
@@ -112,54 +116,57 @@ async function queueFromAutomation(env, a, when) {
 async function recoverStuck(env) {
   const old = new Date(Date.now() - 10 * 60000).toISOString();
   await patch(env, "posts", `status=eq.generating&updated_at=lt.${old}`, { status: "pending_generation" });
+  await patch(env, "posts", `status=eq.routing&updated_at=lt.${old}`, { status: "written" });
+  const older = new Date(Date.now() - 20 * 60000).toISOString(); // browser tab closed mid-render
+  await patch(env, "posts", `status=eq.rendering_video&updated_at=lt.${older}`, { status: "ready_to_render" });
   await patch(env, "posts", `status=eq.publishing&updated_at=lt.${old}`, { status: "failed", error: "Publishing timed out. Check your Zapier history, then press Retry." });
 }
 
-// 2. Claude writes the content.
-const FORMAT_GUIDE = {
-  video: "a long-form YouTube video (8–12 minutes, 16:9). Title up to 70 characters, description 1500–2500 characters with chapters/timestamps, 15–25 tags.",
-  short: "a YouTube Short (under 60 seconds, vertical 9:16). Hook in the first 2 seconds. Title up to 60 characters including #shorts, description up to 300 characters, 8–15 tags.",
-  reel: "an Instagram Reel (15–60 seconds, vertical 9:16). The 'title' is the first caption line (hook). Description is the full caption under 1800 characters with line breaks. 15–25 hashtags.",
-  post: "an Instagram feed post / carousel. The 'title' is the hook line, description is the caption under 1800 characters, script describes each slide. 15–25 hashtags."
-};
-function buildPrompt(p) {
-  const a = p.accounts || {}, au = p.automations || {};
-  return `You are the head of content for the ${a.platform === "instagram" ? "Instagram" : "YouTube"} account "${a.name}"${a.handle ? ` (${a.handle})` : ""}.
-Niche: ${a.niche || "general"}. Audience: ${a.audience || "broad"}. Language for all output: ${a.language || "English"}.
-You are writing ${FORMAT_GUIDE[p.format] || FORMAT_GUIDE.video}
-${au.style ? `Style and tone: ${au.style}\n` : ""}${au.cta ? `Call to action to include: ${au.cta}\n` : ""}Today's brief / topic: ${p.prompt || au.topic || "pick a fresh, high-interest topic for this niche"}
-Today's date is ${new Date().toISOString().slice(0, 10)}. Pick one specific, fresh angle — never a generic listicle title.
-
-Return ONLY a JSON object, no markdown, with exactly these keys:
-{"title":"","description":"","tags":[""],"hashtags":["#..."],"pinned_comment":"","thumbnail_text":"max 5 words","script":"full voice-over script with [SCENE] markers and on-screen text","video_prompt":"one detailed paragraph for an AI video generator describing visuals, camera, pacing and aspect ratio"}`;
+// 2. Write the content: Claude API key -> Claude; otherwise free Workers AI; or hand over to Claude chat.
+async function writeWithAI(env, s, prompt) {
+  const key = s.anthropic_key || env.ANTHROPIC_KEY;
+  if (key) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-sonnet-5-5", max_tokens: 4000, messages: [{ role: "user", content: prompt }] })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error("Claude: " + (j.error?.message || JSON.stringify(j)).slice(0, 300));
+    return { text: j.content.map(c => c.text || "").join(""), by: "Claude" };
+  }
+  if (env.AI) {
+    let last;
+    for (const model of [env.FREE_AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"]) {
+      try {
+        const out = await env.AI.run(model, { messages: [{ role: "system", content: "You reply with one valid JSON object only." }, { role: "user", content: prompt }], max_tokens: 3000 });
+        const text = typeof out?.response === "string" ? out.response : JSON.stringify(out?.response ?? out);
+        parseReply(text); // make sure it is usable before accepting
+        return { text, by: "Free AI" };
+      } catch (e) { last = e; }
+    }
+    throw new Error("Free AI could not write this post: " + (last?.message || "unknown error"));
+  }
+  throw new Error("No writer available. Add a Claude API key in Settings, or enable Workers AI on the Worker.");
 }
-const parseJSON = t => { const a = t.indexOf("{"), b = t.lastIndexOf("}"); return JSON.parse(t.slice(a, b + 1)); };
-const arr = v => Array.isArray(v) ? v.map(String).filter(Boolean).slice(0, 40) : String(v || "").split(/[,\s]+/).filter(Boolean);
 
 async function generate(env) {
-  const list = await sb(env, "posts?status=eq.pending_generation&select=*,accounts(*),automations(*)&order=created_at&limit=8");
+  const list = await sb(env, "posts?status=eq.pending_generation&select=*,accounts(*),automations(*)&order=created_at&limit=6");
   for (const p of list) {
     if (!await claim(env, p.id, "pending_generation", "generating")) continue;
     try {
-      const s = await secrets(env, p.user_id), key = s.anthropic_key || env.ANTHROPIC_KEY;
-      if (!key) throw new Error("No Claude API key. Add it in Settings → Claude.");
       if (!p.accounts) throw new Error("This post has no account. Edit it and pick an account.");
-      const r = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-sonnet-5-5", max_tokens: 4000, messages: [{ role: "user", content: buildPrompt(p) }] })
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error("Claude: " + (j.error?.message || JSON.stringify(j)).slice(0, 300));
-      const o = parseJSON(j.content.map(c => c.text || "").join(""));
-      const content = {
-        title: String(o.title || "").slice(0, 100), description: String(o.description || ""), tags: arr(o.tags),
-        hashtags: arr(o.hashtags).map(h => h.startsWith("#") ? h : "#" + h), pinned_comment: o.pinned_comment || null,
-        thumbnail_text: o.thumbnail_text || null, script: o.script || null, video_prompt: o.video_prompt || null, error: null
-      };
+      if (p.writer === "chat") {
+        await updPost(env, p.id, { status: "waiting_chat", error: null });
+        await log(env, p, `“${(p.prompt || "").slice(0, 60)}” is ready to write in Claude chat`);
+        continue;
+      }
+      const s = await secrets(env, p.user_id);
+      const { text, by } = await writeWithAI(env, s, buildPrompt(p, p.accounts, p.automations || {}));
+      const content = parseReply(text);
       const next = await afterContent(env, { ...p, ...content }, s);
-      await updPost(env, p.id, { ...content, ...next });
-      await log(env, p, `Claude wrote “${content.title}” → ${next.status.replace("_", " ")}`);
+      await updPost(env, p.id, { ...content, ...next, error: null });
+      await log(env, p, `${by} wrote “${content.title}” → ${label(next.status)}`);
     } catch (e) {
       await updPost(env, p.id, { status: "failed", error: String(e.message).slice(0, 500) });
       await log(env, p, "Writing failed: " + e.message, "error");
@@ -167,10 +174,27 @@ async function generate(env) {
     }
   }
 }
+const label = s => ({ ready_to_render: "ready to render", rendering: "making video", needs_video: "needs video", review: "needs approval", scheduled: "scheduled" }[s] || s);
+
+// Posts written in Claude chat (status "written") get routed to the video step here.
+async function route(env) {
+  for (const p of await sb(env, "posts?status=eq.written&select=*,accounts(*)&limit=10")) {
+    if (!await claim(env, p.id, "written", "routing")) continue;
+    try {
+      const next = await afterContent(env, p, await secrets(env, p.user_id));
+      await updPost(env, p.id, { ...next, error: null });
+      await log(env, p, `Claude chat reply imported for “${p.title}” → ${label(next.status)}`);
+    } catch (e) {
+      await updPost(env, p.id, { status: "failed", error: String(e.message).slice(0, 500) });
+      await log(env, p, "Routing failed: " + e.message, "error");
+    }
+  }
+}
 
 // Decide where a freshly written post goes next.
 async function afterContent(env, p, s) {
   const ready = p.needs_review ? "review" : "scheduled";
+  if (p.video_source === "studio") return { status: p.video_url ? ready : "ready_to_render" };
   if (p.video_source === "ai") {
     if (p.video_url) return { status: ready };
     const hook = s.video_hook || env.VIDEO_HOOK;
@@ -237,7 +261,7 @@ async function callback(req, env) {
   const body = {};
   if (b.video_url) {
     body.video_url = String(b.video_url);
-    if (["rendering", "needs_video", "failed"].includes(p.status)) body.status = p.needs_review ? "review" : "scheduled";
+    if (["rendering", "needs_video", "ready_to_render", "failed"].includes(p.status)) body.status = p.needs_review ? "review" : "scheduled";
     await log(env, p, "Video is ready for “" + p.title + "”");
   }
   if (b.published_url) {
