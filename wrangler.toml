@@ -1,8 +1,22 @@
-name = "autopilot-worker"
+# One Cloudflare Worker = website + every-minute scheduler + /api endpoints.
+# Cloudflare -> Workers & Pages -> Create -> Import a repository -> this repo. Deploy command: npx wrangler deploy
+name = "autopilot"
 main = "worker/src/index.js"
 compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
 [triggers]
 crons = ["* * * * *"]
+
 [vars]
 SUPABASE_URL = "https://lsyouxpauynjzewjcgqy.supabase.co"
+# Your live site address (used in emails and the callback URL Zapier calls back).
+SITE_URL = "https://autopilot.sathwikkatla.workers.dev"
+# A sender verified in Brevo -> Senders.
 MAIL_FROM = "you@yourdomain.com"
+CLAUDE_MODEL = "claude-sonnet-5-5"

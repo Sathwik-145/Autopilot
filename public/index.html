@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autopilot</title>
+<meta name="description" content="Run your YouTube channels and Instagram accounts on a schedule: Claude writes every video, short and reel, your videos come from Google Drive or an AI generator, and they publish themselves.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23e3342b'/%3E%3Ccircle cx='32' cy='32' r='12' fill='white'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Signed-out -->
+<div id="landing" class="landing hide">
+  <section class="pitch">
+    <a class="brand" href="/"><span class="brand-mark"></span>Autopilot</a>
+    <div>
+      <h1>Your channels, posting themselves.</h1>
+      <p class="lead">Connect your YouTube channels and Instagram accounts, set what each one should post and when, and press one button. Claude writes it, your video is picked or generated, and it goes live.</p>
+    </div>
+    <div class="flow" aria-label="How a post is made">
+      <div class="flow-step"><span class="flow-dot">1</span><div><b>You set an automation</b><span>“A finance Short every day at 6 pm on @mychannel”</span></div></div>
+      <div class="flow-step"><span class="flow-dot">2</span><div><b>Claude writes it</b><span>Hook, script, title, description, tags, hashtags, pinned comment</span></div></div>
+      <div class="flow-step"><span class="flow-dot">3</span><div><b>The video is ready</b><span>Next file from your Google Drive folder, or made by your AI video tool</span></div></div>
+      <div class="flow-step"><span class="flow-dot">4</span><div><b>It publishes</b><span>Uploaded to YouTube or Instagram, and you get an email</span></div></div>
+    </div>
+  </section>
+  <section class="auth-wrap">
+    <div class="auth">
+      <h2 id="auth-title">Sign in</h2>
+      <p class="muted" id="auth-sub">Welcome back. Your automations are waiting.</p>
+      <div class="tabs" role="tablist">
+        <button id="tab-in" class="on" type="button">Sign in</button>
+        <button id="tab-up" type="button">Create account</button>
+      </div>
+      <form id="auth-form">
+        <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email" required></div>
+        <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" minlength="6" required></div>
+        <button class="btn" id="auth-btn" style="width:100%;justify-content:center">Sign in</button>
+        <p class="small muted" id="auth-msg" role="status"></p>
+        <p class="small"><a href="#" id="forgot">Forgot password?</a></p>
+      </form>
+    </div>
+  </section>
+</div>
+
+<!-- Signed-in -->
+<div id="app" class="hide">
+  <div class="mobile-bar"><button id="menu" aria-label="Open menu">☰</button><span class="brand"><span class="brand-mark"></span>Autopilot</span><span></span></div>
+  <div class="shell">
+    <aside class="side" id="side">
+      <a class="brand" href="#dashboard"><span class="brand-mark"></span>Autopilot</a>
+      <nav class="nav" id="nav"></nav>
+      <div class="side-foot">
+        <div class="who" id="who"></div>
+        <div style="margin-top:6px"><button id="theme">Theme</button><button id="logout">Sign out</button></div>
+      </div>
+    </aside>
+    <main class="main" id="main"></main>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
