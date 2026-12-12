@@ -66,6 +66,7 @@
       <div class="feat"><span class="feat-i studio"></span><h3>Free 2D video studio</h3><p>Animated text videos with music in six looks, sized for Shorts, Reels and long videos. No video tool or subscription needed.</p></div>
       <div class="feat"><span class="feat-i ai"></span><h3>Three ways to write</h3><p>Free AI with no key, your Claude API key for top quality, or your own Claude chat with the prompt filled in for you.</p></div>
       <div class="feat"><span class="feat-i ok"></span><h3>Approve before posting</h3><p>Turn approval on for any automation. Edit the title, caption or video, then approve with one click.</p></div>
+      <div class="feat"><span class="feat-i yt"></span><h3>Your own video library</h3><p>Made videos in Claude, Canva or CapCut? Upload a batch once and each daily run posts the next one.</p></div>
       <div class="feat"><span class="feat-i cal"></span><h3>Calendar and history</h3><p>See every post and every upcoming run by week, and a log of every step the robot took.</p></div>
       <div class="feat"><span class="feat-i mail"></span><h3>Email alerts</h3><p>Get told when something publishes, fails, or needs you. Private keys stay write-only.</p></div>
     </div>
@@ -76,7 +77,7 @@
     <div class="grid g3">
       <div class="panel pad"><span class="pill ok">No setup</span><h3 style="margin-top:10px">Free AI</h3><p class="muted">Built into the Cloudflare server. Works fully on its own, with no key. Good quality, around 20 posts a day free.</p></div>
       <div class="panel pad"><span class="pill info">Best quality</span><h3 style="margin-top:10px">Claude API key</h3><p class="muted">Paste a key from the Anthropic Console and every post is written by Claude, fully automatic. Paid per use.</p></div>
-      <div class="panel pad"><span class="pill warn">Your claude.ai</span><h3 style="margin-top:10px">Claude chat</h3><p class="muted">One click opens Claude with the prompt ready. Press Send, copy the reply, paste it back. Uses your normal Claude account.</p></div>
+      <div class="panel pad"><span class="pill warn">Your claude.ai</span><h3 style="margin-top:10px">Claude chat</h3><p class="muted">One click opens Claude with all of today’s posts in one message. Press Send, paste the reply back once. Uses your normal Claude account.</p></div>
     </div>
     <p class="center" style="margin-top:28px"><a class="btn" href="#signin" id="cta-up">Create your account</a></p>
   </div></section>
@@ -110,7 +111,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script src="studio.js"></script>
-<script type="module">import { buildPrompt, parseReply } from "./prompt.js"; window.buildPrompt = buildPrompt; window.parseReply = parseReply;</script>
+<script type="module">import { buildPrompt, parseReply, buildBatchPrompt, parseBatch } from "./prompt.js"; Object.assign(window, { buildPrompt, parseReply, buildBatchPrompt, parseBatch });</script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -320,3 +320,14 @@ code{background:var(--sunk);border:1px solid var(--line);border-radius:5px;paddi
 .run-row{display:flex;align-items:center;gap:10px;background:#1c2639;border-radius:8px;padding:7px 10px;cursor:pointer;font-size:14px}
 .run-row span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .run-row .pill{background:#121a2c;border-color:#2b3754}
+
+/* video library */
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;border:2px dashed var(--line);border-radius:12px;padding:30px 16px;cursor:pointer;font-weight:400;margin:0;background:var(--sunk);transition:border-color .15s,background .15s}
+.drop b{font-size:15px}.drop span{font-size:13px;color:var(--mut)}
+.drop:hover,.drop.over{border-color:var(--pri);background:var(--pri-soft)}
+.vid-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.vid{overflow:hidden}.vid video{width:100%;aspect-ratio:9/12;object-fit:cover;background:#000;display:block}
+.linklike{display:inline;color:var(--pri);text-decoration:underline;cursor:pointer;font-weight:500;margin:0;font-size:inherit}
+.feat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:980px){.feat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.feat-grid{grid-template-columns:1fr}}
+.vid .spread{flex-wrap:nowrap}.vid .pill{max-width:150px;overflow:hidden;text-overflow:ellipsis}

@@ -165,7 +165,7 @@ async function generate(env) {
       const { text, by } = await writeWithAI(env, s, buildPrompt(p, p.accounts, p.automations || {}));
       const content = parseReply(text);
       const next = await afterContent(env, { ...p, ...content }, s);
-      await updPost(env, p.id, { ...content, ...next, error: null });
+      await updPost(env, p.id, { ...content, error: null, ...next });
       await log(env, p, `${by} wrote “${content.title}” → ${label(next.status)}`);
     } catch (e) {
       await updPost(env, p.id, { status: "failed", error: String(e.message).slice(0, 500) });
@@ -182,7 +182,7 @@ async function route(env) {
     if (!await claim(env, p.id, "written", "routing")) continue;
     try {
       const next = await afterContent(env, p, await secrets(env, p.user_id));
-      await updPost(env, p.id, { ...next, error: null });
+      await updPost(env, p.id, { error: null, ...next });
       await log(env, p, `Claude chat reply imported for “${p.title}” → ${label(next.status)}`);
     } catch (e) {
       await updPost(env, p.id, { status: "failed", error: String(e.message).slice(0, 500) });
@@ -195,6 +195,17 @@ async function route(env) {
 async function afterContent(env, p, s) {
   const ready = p.needs_review ? "review" : "scheduled";
   if (p.video_source === "studio") return { status: p.video_url ? ready : "ready_to_render" };
+  if (p.video_source === "library") {
+    if (p.video_url) return { status: ready };
+    const acc = p.account_id ? `&or=(account_id.eq.${p.account_id},account_id.is.null)` : "";
+    const free = await sb(env, `library_videos?user_id=eq.${p.user_id}&post_id=is.null${acc}&order=created_at&limit=5`);
+    for (const v of free) {
+      const won = await patch(env, "library_videos", `id=eq.${v.id}&post_id=is.null`, { post_id: p.id, used_at: new Date().toISOString() });
+      if (won.length) return { status: ready, video_url: v.url };
+    }
+    await notify(env, p, "Autopilot: video library is empty", `<p>“${esc(p.title)}” for <b>${esc(p.accounts?.name)}</b> is written, but there are no unused videos left. Upload more in Library.</p>`);
+    return { status: "needs_video", error: "Video library is empty for this account. Upload more videos in Library, or add a link here." };
+  }
   if (p.video_source === "ai") {
     if (p.video_url) return { status: ready };
     const hook = s.video_hook || env.VIDEO_HOOK;

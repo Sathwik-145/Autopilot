@@ -46,7 +46,7 @@ alter table automations add column if not exists writer text not null default 'a
 alter table automations add column if not exists theme text not null default 'midnight';
 alter table automations add column if not exists music boolean not null default true;
 alter table automations drop constraint if exists automations_video_source_check;
-alter table automations add constraint automations_video_source_check check(video_source in('studio','drive','ai','manual'));
+alter table automations add constraint automations_video_source_check check(video_source in('studio','library','drive','ai','manual'));
 alter table automations drop constraint if exists automations_writer_check;
 alter table automations add constraint automations_writer_check check(writer in('auto','chat'));
 alter table automations alter column video_source set default 'studio';
@@ -75,6 +75,16 @@ alter table posts add column if not exists music boolean default true;
 alter table posts alter column video_source set default 'studio';
 update posts set callback_token=encode(gen_random_bytes(16),'hex') where callback_token is null;
 
+-- Your own uploaded videos. Runs with the "library" source take the oldest unused one for the account.
+create table if not exists library_videos(
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  account_id uuid references accounts on delete cascade,   -- null = any account
+  name text, path text not null, url text not null, size bigint,
+  post_id uuid,                                            -- set when a post uses it
+  used_at timestamptz,
+  created_at timestamptz default now());
+
 create table if not exists activity(
   id bigint generated always as identity primary key,
   user_id uuid not null references auth.users on delete cascade,
@@ -89,8 +99,11 @@ create table if not exists user_secrets(
   anthropic_key text, zapier_hook text);
 alter table user_secrets add column if not exists video_hook text;
 
+alter table library_videos drop constraint if exists library_videos_post_id_fkey;
+alter table library_videos add constraint library_videos_post_id_fkey foreign key(post_id) references posts on delete set null;
 create index if not exists posts_status_idx on posts(status,publish_at);
 create index if not exists automations_due_idx on automations(active,next_run_at);
+create index if not exists library_free_idx on library_videos(user_id,post_id,created_at);
 create index if not exists activity_user_idx on activity(user_id,created_at desc);
 
 -- ---------- functions ----------
@@ -134,6 +147,7 @@ alter table accounts enable row level security;
 alter table automations enable row level security;
 alter table posts enable row level security;
 alter table activity enable row level security;
+alter table library_videos enable row level security;
 alter table user_secrets enable row level security;
 
 drop policy if exists "own profile" on profiles;
@@ -141,10 +155,12 @@ drop policy if exists "own accounts" on accounts;
 drop policy if exists "own automations" on automations;
 drop policy if exists "own posts" on posts;
 drop policy if exists "own activity" on activity;
+drop policy if exists "own library" on library_videos;
 create policy "own profile" on profiles for select using(id=auth.uid() or is_admin());
 create policy "own accounts" on accounts for all using(user_id=auth.uid() or is_admin()) with check(user_id=auth.uid());
 create policy "own automations" on automations for all using(user_id=auth.uid() or is_admin()) with check(user_id=auth.uid());
 create policy "own posts" on posts for all using(user_id=auth.uid() or is_admin()) with check(user_id=auth.uid());
+create policy "own library" on library_videos for all using(user_id=auth.uid() or is_admin()) with check(user_id=auth.uid());
 create policy "own activity" on activity for select using(user_id=auth.uid() or is_admin());
 -- user_secrets has no policy on purpose: only the Worker (secret key) can read it.
 

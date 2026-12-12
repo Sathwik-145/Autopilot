@@ -3,7 +3,7 @@ const db = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const S = { user: null, profile: null, accounts: [], automations: [], posts: [], activity: [], keys: {}, health: {}, view: "dashboard", filter: "all", weekOffset: 0, watch: new Set(), rendering: false };
+const S = { library: [], user: null, profile: null, accounts: [], automations: [], posts: [], activity: [], keys: {}, health: {}, view: "dashboard", filter: "all", weekOffset: 0, watch: new Set(), rendering: false };
 const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
 
@@ -14,6 +14,7 @@ const ICON = {
   automations: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>',
   accounts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6"/></svg>',
   content: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg>',
+  library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M17.5 14v7M14 17.5h7"/></svg>',
   studio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   activity: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
@@ -25,6 +26,7 @@ const FORMATS = { video: "Long video", short: "YouTube Short", reel: "Instagram 
 const FORMATS_FOR = { youtube: ["short", "video"], instagram: ["reel", "post"] };
 const SOURCES = {
   studio: ["Built-in 2D studio", "Free. Animated text video with music, made in your browser and uploaded for you."],
+  library: ["My video library", "Videos you uploaded (made in Claude, Canva, CapCut…). Each run uses the next unused one."],
   drive: ["Google Drive folder", "Zapier takes the next ready video from the account's Drive folder."],
   ai: ["AI video tool", "The video prompt goes to your AI video tool's webhook; it sends the video back."],
   manual: ["I paste a link", "Everything is written for you; you add the video link before it posts."]
@@ -143,17 +145,19 @@ db.auth.onAuthStateChange(async (ev, session) => {
 
 /* ---------- data ---------- */
 async function loadAll() {
-  const [p, a, au, po, ac, k] = await Promise.all([
+  const [p, a, au, po, ac, k, lib] = await Promise.all([
     db.from("profiles").select("*").eq("id", S.user.id).maybeSingle(),
     db.from("accounts").select("*").eq("user_id", S.user.id).order("created_at"),
     db.from("automations").select("*").eq("user_id", S.user.id).order("created_at"),
     db.from("posts").select("*").eq("user_id", S.user.id).order("created_at", { ascending: false }).limit(300),
     db.from("activity").select("*").eq("user_id", S.user.id).order("created_at", { ascending: false }).limit(80),
-    db.rpc("settings_status")
+    db.rpc("settings_status"),
+    db.from("library_videos").select("*").eq("user_id", S.user.id).order("created_at", { ascending: false }).limit(500)
   ]);
   const err = [a, au, po].find(r => r.error);
   S.schemaError = err ? err.error.message : null;
-  S.profile = p.data; S.accounts = a.data || []; S.automations = au.data || []; S.posts = po.data || []; S.activity = ac.data || []; S.keys = k.data || {};
+  S.profile = p.data; S.accounts = a.data || []; S.automations = au.data || []; S.posts = po.data || []; S.activity = ac.data || []; S.keys = k.data || {}; S.library = lib.data || [];
+  if (lib.error && !S.schemaError) S.schemaError = lib.error.message;
   renderNav();
   pumpRender();
 }
@@ -167,14 +171,15 @@ setInterval(async () => {
 }, 4000);
 
 /* ---------- routing ---------- */
-const VIEWS = ["dashboard", "automations", "accounts", "content", "studio", "calendar", "activity", "guide", "settings", "admin"];
-const LABEL = { dashboard: "Dashboard", automations: "Automations", accounts: "Accounts", content: "Content", studio: "Video studio", calendar: "Calendar", activity: "Activity", guide: "How it works", settings: "Settings", admin: "Admin" };
+const VIEWS = ["dashboard", "automations", "accounts", "content", "studio", "library", "calendar", "activity", "guide", "settings", "admin"];
+const LABEL = { dashboard: "Dashboard", automations: "Automations", accounts: "Accounts", content: "Content", studio: "Video studio", library: "Video library", calendar: "Calendar", activity: "Activity", guide: "How it works", settings: "Settings", admin: "Admin" };
 window.addEventListener("hashchange", route);
 function route() {
   const h = location.hash.slice(1);
   S.view = VIEWS.includes(h) ? h : "dashboard";
   if (S.view === "admin" && S.profile?.role !== "admin") S.view = "dashboard";
   $("#side").classList.remove("open");
+  if (!location.hash.startsWith("#reset")) closeModal();
   stopPreview(); renderNav(); render(); window.scrollTo(0, 0);
 }
 function renderNav() {
@@ -192,7 +197,7 @@ function renderNav() {
   $("#tab-more").onclick = () => $("#side").classList.add("open");
 }
 function render() {
-  const fn = { dashboard: vDashboard, automations: vAutomations, accounts: vAccounts, content: vContent, studio: vStudio, calendar: vCalendar, activity: vActivity, guide: vGuide, settings: vSettings, admin: vAdmin }[S.view];
+  const fn = { dashboard: vDashboard, automations: vAutomations, accounts: vAccounts, content: vContent, studio: vStudio, library: vLibrary, calendar: vCalendar, activity: vActivity, guide: vGuide, settings: vSettings, admin: vAdmin }[S.view];
   $("#main").innerHTML = (S.schemaError ? `<div class="notice warn"><b>Database not ready.</b> Run the newest <code>schema.sql</code> in Supabase → SQL Editor, then reload. (${esc(S.schemaError)})</div>` : "") + fn();
   bind();
 }
@@ -216,6 +221,7 @@ function vDashboard() {
   return head(`Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}`, new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })) + `
   ${done < 4 ? `<div class="panel" style="margin-bottom:18px"><div class="panel-h"><h3>Get set up</h3><span class="small muted">${done} of 4 done</span></div><div class="list">
     ${setup.map(([ok, t, d, href]) => `<a href="${href}" class="item clickable" style="text-decoration:none;color:inherit"><span class="pill ${ok ? "ok" : ""}">${ok ? "Done" : "To do"}</span><div><div class="t">${t}</div><div class="s">${d}</div></div><span class="small muted">Open</span></a>`).join("")}</div></div>` : ""}
+  ${(() => { const w = S.posts.filter(p => p.status === "waiting_chat").length; return w ? `<div class="callout" style="align-items:center;border-color:#f0d9a2"><span class="plat youtube" style="background:var(--warn)">${ICON.content}</span><div style="flex:1"><b>${plural(w, "post")} waiting to be written in your Claude chat</b><div class="small muted">One click opens Claude with all of them in one message. Press Send, then paste the reply back once.</div></div><button class="btn" data-act="batch-chat">Write all in Claude</button></div>` : ""; })()}
   <section class="onair">
     <button class="tally" id="run-today" ${active.length ? "" : "disabled"} aria-label="Run all active automations now"><span class="big">${active.length}</span>Run today</button>
     <div><h2 style="color:#fff">One press runs everything</h2>
@@ -286,7 +292,7 @@ function autoForm(a = {}) {
       </div></div>
     <div class="form-sec"><h4><span class="n">3</span>Who writes it</h4>${radios("f-writer", WRITERS, a.writer || "auto")}<div style="height:14px"></div></div>
     <div class="form-sec"><h4><span class="n">4</span>Where the video comes from</h4>${radios("f-src", SOURCES, a.video_source || "studio")}
-      <div id="studio-opts" style="margin-top:14px"><label>Video look</label>${themePicker("f-theme", a.theme || "midnight")}
+      <div id="lib-note" class="notice hide" style="margin:14px 0 0"></div><div id="studio-opts" style="margin-top:14px"><label>Video look</label>${themePicker("f-theme", a.theme || "midnight")}
         <label class="check" style="margin-top:10px"><input type="checkbox" id="f-music" ${a.music !== false ? "checked" : ""}> Add soft background music</label></div><div style="height:14px"></div></div>
     <div class="form-sec"><h4><span class="n">5</span>When it runs</h4>
       <div class="field"><label>Days</label><div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" name="f-day" value="${i}" ${days.includes(i) ? "checked" : ""}>${d}</label>`).join("")}</div></div>
@@ -316,8 +322,14 @@ function autoForm(a = {}) {
     const p = acct($("#f-acc").value).platform || "youtube";
     $("#f-fmt").innerHTML = FORMATS_FOR[p].map(f => `<option value="${f}" ${f === a.format ? "selected" : ""}>${FORMATS[f]}</option>`).join("");
   };
-  const studioOpts = () => $("#studio-opts").classList.toggle("hide", document.querySelector("[name=f-src]:checked").value !== "studio");
-  $("#f-acc").onchange = setFormats; setFormats();
+  const studioOpts = () => {
+    const src = document.querySelector("[name=f-src]:checked").value;
+    $("#studio-opts").classList.toggle("hide", src !== "studio");
+    $("#lib-note").classList.toggle("hide", src !== "library");
+    const n = S.library.filter(v => !v.post_id && (!v.account_id || v.account_id === $("#f-acc").value)).length;
+    $("#lib-note").innerHTML = `${plural(n, "unused video")} in the library for this account. <a href="#library">Upload more</a>`;
+  };
+  $("#f-acc").onchange = () => { setFormats(); studioOpts(); }; setFormats();
   $$("[name=f-src]").forEach(r => r.onchange = studioOpts); studioOpts();
 }
 async function runAutomation(a, silent) {
@@ -444,7 +456,8 @@ function postDetail(id) {
     </div>
     <div class="field"><label for="p-pin">Pinned comment</label><input id="p-pin" value="${esc(p.pinned_comment || "")}" ${editable ? "" : "disabled"}></div>
     <div class="grid g2">
-      <div class="field"><label for="p-url">Video link</label><input id="p-url" value="${esc(p.video_url || "")}" placeholder="https://…" ${editable ? "" : "disabled"}></div>
+      <div class="field"><label for="p-url">Video link</label><input id="p-url" value="${esc(p.video_url || "")}" placeholder="https://…" ${editable ? "" : "disabled"}>
+        ${editable ? `<div class="hint">or <label class="linklike" for="p-file">upload a video file</label><input type="file" id="p-file" accept="video/*" class="hide"> <span id="p-file-msg"></span></div>` : ""}</div>
       <div class="field"><label for="p-when">Publish at</label><input id="p-when" type="datetime-local" value="${local}" ${editable ? "" : "disabled"}></div>
     </div>
     ${p.scenes?.length ? `<div class="field"><label>Video scenes</label><ol class="small" style="margin:0;padding-left:20px">${p.scenes.map(s => `<li><b>${esc(s.heading)}</b> ${esc(s.body)}</li>`).join("")}</ol></div>` : ""}
@@ -460,6 +473,19 @@ function postDetail(id) {
       toast(row.status === "scheduled" ? "Saved and scheduled" : "Saved"); kick();
     } : null, "Save changes", true, `<button type="button" class="btn danger" id="p-del" style="margin-right:auto">Delete</button>`);
 
+  $("#p-file") && ($("#p-file").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      $("#p-file-msg").textContent = "Uploading…";
+      const { url } = await uploadVideo(f, `${S.user.id}/posts/${p.id}-${Date.now()}`);
+      const ready = p.needs_review ? "review" : "scheduled";
+      const upd = { video_url: url };
+      if (["needs_video", "ready_to_render", "failed"].includes(p.status) && p.title) { upd.status = ready; upd.error = null; }
+      const { error } = await db.from("posts").update(upd).eq("id", p.id); if (error) throw error;
+      toast(upd.status ? `Video uploaded — ${upd.status === "review" ? "waiting for approval" : "publishing"}` : "Video uploaded"); kick();
+      closeModal(); await loadAll(); render(); postDetail(p.id);
+    } catch (err) { $("#p-file-msg").textContent = ""; fail(err); }
+  });
   $("#p-del").onclick = async () => { if (!confirm("Delete this post?")) return; const { error } = await db.from("posts").delete().eq("id", p.id); if (error) return fail(error); closeModal(); toast("Post deleted"); await loadAll(); render(); };
   const prompt = () => window.buildPrompt(p, a, au);
   $("[data-chat-open]") && ($("[data-chat-open]").onclick = () => {
@@ -567,6 +593,81 @@ function startStudioPreview() {
   preview = Studio.preview($("#studio-canvas"), p, a, theme);
 }
 
+/* ---------- uploads + video library ---------- */
+const MAX_MB = 50;
+async function uploadVideo(file, base) {
+  if (!file.type.startsWith("video/")) throw new Error(`${file.name} is not a video file.`);
+  if (file.size > MAX_MB * 1048576) throw new Error(`${file.name} is ${(file.size / 1048576).toFixed(0)} MB. The limit is ${MAX_MB} MB per video — export it smaller (1080p, under 60 s for Shorts/Reels).`);
+  const ext = (file.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "") || "mp4";
+  const path = `${base}.${ext}`;
+  const up = await db.storage.from("videos").upload(path, file, { contentType: file.type, upsert: true });
+  if (up.error) throw up.error;
+  return { path, url: db.storage.from("videos").getPublicUrl(path).data.publicUrl };
+}
+function vLibrary() {
+  const free = id => S.library.filter(v => !v.post_id && (v.account_id === id || !v.account_id)).length;
+  return head("Video library", "Upload videos you made anywhere — in Claude, Canva, CapCut or on your phone. Automations set to “My video library” take the next unused one for their account on every run.") + `
+  <div class="grid g2" style="margin-bottom:18px;align-items:start">
+    <div class="panel pad">
+      <h3>Upload videos</h3>
+      <div class="field" style="margin-top:12px"><label for="lib-acc">For which account</label><select id="lib-acc"><option value="">Any account</option>${S.accounts.map(a => `<option value="${a.id}">${a.platform === "youtube" ? "YouTube" : "Instagram"} · ${esc(a.name)}</option>`).join("")}</select></div>
+      <label class="drop" id="drop" for="lib-file"><b>Drop videos here or click to choose</b><span>MP4 works everywhere. Up to ${MAX_MB} MB each. Vertical 9:16 for Shorts and Reels.</span><input type="file" id="lib-file" accept="video/*" multiple class="hide"></label>
+      <div id="lib-progress" class="small" style="margin-top:10px"></div>
+    </div>
+    <div class="panel"><div class="panel-h"><h3>Unused videos per account</h3></div><div class="list">
+      ${S.accounts.map(a => `<div class="item">${plat(a.platform)}<div><div class="t">${esc(a.name)}</div><div class="s">${S.automations.filter(x => x.account_id === a.id && x.video_source === "library" && x.active).length} automations use the library</div></div><span class="pill ${free(a.id) ? "ok" : "warn"}">${free(a.id)} left</span></div>`).join("") || `<div class="empty">Add an account first.</div>`}
+    </div></div>
+  </div>
+  <div class="vid-grid">${S.library.map(v => { const a = acct(v.account_id), post = S.posts.find(p => p.id === v.post_id); return `<div class="panel vid">
+      <video src="${esc(v.url)}#t=0.5" preload="metadata" muted playsinline controls></video>
+      <div class="pad" style="padding:12px"><div class="t small" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(v.name)}">${esc(v.name)}</div>
+      <div class="small muted">${v.account_id ? esc(a.name) : "Any account"} · ${(v.size / 1048576).toFixed(1)} MB</div>
+      <div class="spread" style="margin-top:8px">${v.post_id ? `<a href="#" class="pill ok" data-post-link="${v.post_id}">Used${post?.title ? ": " + esc(post.title.slice(0, 24)) : ""}</a>` : v.used_at ? '<span class="pill">Used (post deleted)</span>' : '<span class="pill info">Unused</span>'}<button class="icon-btn" data-del-vid="${v.id}" aria-label="Delete video">✕</button></div></div></div>`; }).join("") || `<div class="panel empty" style="grid-column:1/-1"><b>No videos yet</b>Upload a batch once; your automations will use one per run.</div>`}</div>`;
+}
+async function uploadLibrary(files) {
+  const acc = $("#lib-acc").value || null, box = $("#lib-progress");
+  let ok = 0;
+  for (const [i, f] of [...files].entries()) {
+    box.textContent = `Uploading ${i + 1} of ${files.length}: ${f.name}…`;
+    try {
+      const safe = f.name.replace(/\.[^.]+$/, "").replace(/[^\w\- ]+/g, "").trim().slice(0, 60) || "video";
+      const { path, url } = await uploadVideo(f, `${S.user.id}/library/${Date.now()}-${safe.replace(/ /g, "_")}`);
+      const { error } = await db.from("library_videos").insert({ account_id: acc, name: f.name, path, url, size: f.size }); if (error) throw error;
+      ok++;
+    } catch (e) { fail(e); }
+  }
+  box.textContent = `${plural(ok, "video")} added.`;
+  toast(`${plural(ok, "video")} added to the library`); kick();
+  await loadAll(); render();
+}
+
+/* ---------- write many posts in one Claude chat ---------- */
+function batchChatModal() {
+  const items = S.posts.filter(p => p.status === "waiting_chat").sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).slice(0, 8);
+  if (!items.length) return toast("Nothing is waiting to be written in Claude.");
+  const prompt = window.buildBatchPrompt(items.map(p => ({ post: p, account: acct(p.account_id), automation: autoOf(p.automation_id) })));
+  modal(`Write ${plural(items.length, "post")} in your Claude chat`, `
+    <ol class="steps" style="margin-top:4px">
+      <li><b>Open Claude</b> — the prompt for all ${items.length} is filled in and copied. If the box is empty, paste with <span class="kbd">Ctrl</span>+<span class="kbd">V</span>.
+        <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="b-open">Open in Claude</button><button type="button" class="btn ghost sm" id="b-copy">Copy prompt</button></div></li>
+      <li><b>Press Send</b> and wait until Claude finishes.</li>
+      <li><b>Copy Claude's whole reply</b> and paste it here.<textarea id="b-reply" rows="6" placeholder='[ {"title": "…"}, {"title": "…"} ]' style="margin-top:8px"></textarea></li>
+    </ol>
+    <div class="small muted">Included, in order:</div>
+    <ol class="small" style="margin:6px 0 0;padding-left:20px">${items.map(p => `<li>${esc(acct(p.account_id).name)} · ${FORMATS[p.format]} — ${esc((p.prompt || "").slice(0, 70))}</li>`).join("")}</ol>`,
+    async () => {
+      const list = window.parseBatch($("#b-reply").value, items.length);
+      for (const [i, p] of items.entries()) {
+        const { error } = await db.from("posts").update({ ...list[i], status: "written", error: null }).eq("id", p.id).eq("status", "waiting_chat");
+        if (error) throw error;
+        S.watch.add(p.id);
+      }
+      toast(`${plural(items.length, "post")} written — making videos next`); kick();
+    }, "Use this reply", true);
+  $("#b-open").onclick = () => { navigator.clipboard?.writeText(prompt).catch(() => {}); window.open("https://claude.ai/new?q=" + encodeURIComponent(prompt), "_blank", "noopener"); toast("Claude opened — prompt also copied"); };
+  $("#b-copy").onclick = () => navigator.clipboard.writeText(prompt).then(() => toast("Prompt copied"));
+}
+
 /* ---------- calendar ---------- */
 function vCalendar() {
   const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - start.getDay() + S.weekOffset * 7);
@@ -607,9 +708,10 @@ function vGuide() {
       <div class="grid g3" style="margin-top:12px">
         <div><span class="pill ${S.health.free_ai ? "ok" : ""}">${S.health.free_ai ? "Ready" : "Turns on after deploy"}</span><p style="margin-top:8px"><b>Free AI</b> — built into the Cloudflare server. No key, fully automatic, about 20 posts a day free.</p></div>
         <div><span class="pill ${S.keys.claude ? "ok" : ""}">${S.keys.claude ? "Key saved" : "Optional"}</span><p style="margin-top:8px"><b>Claude API key</b> — best writing quality, fully automatic. Get a key at console.anthropic.com; it's billed per use, separately from a claude.ai plan. Used instead of the free AI when saved.</p></div>
-        <div><span class="pill info">Always available</span><p style="margin-top:8px"><b>Your Claude chat</b> — pick “My Claude chat” as the writer. The post waits in <i>Write in Claude</i>; open it, click <i>Open in Claude</i>, press Send, paste the reply back. claude.ai can't be driven automatically, so this one needs your two clicks.</p></div>
+        <div><span class="pill info">Always available</span><p style="margin-top:8px"><b>Your Claude chat</b> — pick “My Claude chat” as the writer. Posts wait in <i>Write in Claude</i>. The dashboard's <i>Write all in Claude</i> button puts every waiting post into one message: press Send once, paste the reply back once. A website can't sign in to or operate a personal claude.ai account, so this one needs you to press Send.</p></div>
       </div></div>
     <div class="guide-sec"><h3>Where videos come from</h3>
+      <p class="muted">Made a video in Claude or another app? Upload it in <a href="#library">Video library</a> (many at once), or open any post and choose “upload a video file”.</p>
       <div class="grid g2" style="margin-top:12px">${Object.values(SOURCES).map(([t, d]) => `<div><b>${t}</b><p class="muted small">${d}</p></div>`).join("")}</div></div>
     <div class="guide-sec"><h3>Run today vs schedules</h3><p>Each automation runs by itself on its days and time, even with this site closed. Writing and publishing happen on the server. <b>Studio videos render in your browser</b>, so a scheduled post waits in <i>Ready to render</i> until you open the site; it then renders by itself. The easiest daily routine: open the dashboard, press <b>Run today</b>, leave the tab open for a few minutes.</p></div>
     <div class="guide-sec" id="zapier"><h3>Connect YouTube (one Zap per channel)</h3>
@@ -715,6 +817,7 @@ function bind() {
     if (a === "new-auto") autoForm();
     if (a === "new-acc") accForm({}, el.dataset.p);
     if (a === "new-post") newPostForm();
+    if (a === "batch-chat") batchChatModal();
     if (a === "save-keys") {
       el.disabled = true;
       const { error } = await db.rpc("save_settings", { k: $("#s-k").value.trim(), z: $("#s-z").value.trim(), v: $("#s-v").value.trim() });
@@ -735,6 +838,15 @@ function bind() {
     try { for (const a of active) await runAutomation(a, true); toast(`Started ${plural(active.length, "automation")}. Leave this tab open while videos render.`); kick(); }
     catch (e) { fail(e); }
     runBtn.classList.remove("busy"); await loadAll(); render();
+    if (active.some(a => a.writer === "chat")) {
+      for (let i = 0; i < 8; i++) {
+        await new Promise(r => setTimeout(r, 2500));
+        await loadAll();
+        if (S.posts.some(p => S.watch.has(p.id) && p.status === "waiting_chat") && !S.posts.some(p => S.watch.has(p.id) && ["pending_generation", "generating"].includes(p.status))) break;
+      }
+      render();
+      if (S.posts.some(p => p.status === "waiting_chat")) batchChatModal();
+    }
   };
   m.querySelectorAll("[data-run]").forEach(el => el.onclick = async () => {
     el.disabled = true;
@@ -776,6 +888,21 @@ function bind() {
       } catch (err) { fail(err); }
       btn.disabled = false; startStudioPreview();
     };
+  }
+  if (S.view === "library") {
+    $("#lib-file").onchange = e => e.target.files.length && uploadLibrary(e.target.files);
+    const d = $("#drop");
+    ["dragenter", "dragover"].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.add("over"); }));
+    ["dragleave", "drop"].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.remove("over"); }));
+    d.addEventListener("drop", e => e.dataTransfer.files.length && uploadLibrary(e.dataTransfer.files));
+    m.querySelectorAll("[data-post-link]").forEach(el => el.onclick = e => { e.preventDefault(); postDetail(el.dataset.postLink); });
+    m.querySelectorAll("[data-del-vid]").forEach(el => el.onclick = async () => {
+      const v = S.library.find(x => x.id === el.dataset.delVid);
+      if (!confirm(`Delete ${v.name}?`)) return;
+      await db.storage.from("videos").remove([v.path]);
+      const { error } = await db.from("library_videos").delete().eq("id", v.id); if (error) return fail(error);
+      toast("Video deleted"); await loadAll(); render();
+    });
   }
   if (S.view === "settings") checkHealth();
   if (S.view === "admin") loadAdmin();

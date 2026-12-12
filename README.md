@@ -13,7 +13,10 @@ Every post goes: **written** → **video** → optional **approval** → **uploa
 **Video sources:**
 - *Built-in 2D studio* (default, free) — animated text video with music, recorded in the browser (MP4 in Chrome/Edge) and uploaded to the Supabase `videos` bucket; its public link goes to Zapier.
   Rendering happens in an open dashboard tab, so scheduled runs wait in “Ready to render” until the site is opened.
-- *Google Drive folder*, *AI video tool* webhook, or *paste a link*.
+- *My video library* — upload videos made anywhere (Claude, Canva, CapCut, phone) on the Video library page; each run takes the next unused one for the account.
+- *Google Drive folder*, *AI video tool* webhook, or *paste a link* (a file can also be uploaded straight into any post).
+
+Posts set to the Claude-chat writer are written together: **Write all in Claude** puts every waiting post in one message (one Send, one paste).
 
 ## What's in the repo
 | Path | What it is |
