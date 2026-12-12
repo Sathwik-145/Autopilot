@@ -379,3 +379,6 @@ details p{margin:10px 0 0;color:var(--mut)}
 .scene-row{display:grid;grid-template-columns:28px 1fr 28px;gap:10px;align-items:start;margin-bottom:12px}
 .scene-row textarea{min-height:56px;margin-top:6px}
 .scene-n{width:26px;height:26px;border-radius:50%;background:var(--pri-soft);color:var(--pri);display:grid;place-items:center;font-weight:700;font-size:13px;margin-top:6px}
+
+/* keep floating boxes above the phone tab bar (must come after the .dock rule) */
+@media(max-width:640px){.dock{bottom:84px;left:12px}.toasts{bottom:84px}.dock-body .small{font-size:12px}}

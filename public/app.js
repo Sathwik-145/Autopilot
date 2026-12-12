@@ -20,6 +20,7 @@ const ICON = {
   accounts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6"/></svg>',
   content: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg>',
   library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M17.5 14v7M14 17.5h7"/></svg>',
+  quick: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
   create: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
   studio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
@@ -178,8 +179,8 @@ setInterval(async () => {
 }, 4000);
 
 /* ---------- routing ---------- */
-const VIEWS = ["dashboard", "create", "automations", "accounts", "content", "studio", "library", "calendar", "activity", "guide", "settings", "admin"];
-const LABEL = { dashboard: "Dashboard", automations: "Automations", accounts: "Accounts", content: "Content", create: "Create video", studio: "Render queue", library: "Video library", calendar: "Calendar", activity: "Activity", guide: "How it works", settings: "Settings", admin: "Admin" };
+const VIEWS = ["dashboard", "quick", "create", "automations", "accounts", "content", "studio", "library", "calendar", "activity", "guide", "settings", "admin"];
+const LABEL = { dashboard: "Dashboard", automations: "Automations", accounts: "Accounts", content: "Content", quick: "Quick video", create: "Create video", studio: "Render queue", library: "Video library", calendar: "Calendar", activity: "Activity", guide: "How it works", settings: "Settings", admin: "Admin" };
 window.addEventListener("hashchange", route);
 function route() {
   if (!S.user) return;
@@ -198,14 +199,14 @@ function renderNav() {
     const [n, cls] = counts[v] || [];
     return `${v === "guide" ? '<div style="height:10px"></div>' : ""}<a href="#${v}" class="${S.view === v ? "on" : ""}" title="${LABEL[v]}">${ICON[v]}${LABEL[v]}${n ? `<span class="count ${cls || ""}">${n}</span>` : ""}</a>`;
   }).join("");
-  const tabs = [["dashboard", "Home"], ["create", "Create"], ["automations", "Automations"], ["content", "Content"]];
+  const tabs = [["dashboard", "Home"], ["quick", "Quick"], ["create", "Create"], ["content", "Content"]];
   const more = !tabs.some(([v]) => v === S.view);
   $("#tabbar").innerHTML = tabs.map(([v, l]) => { const [n] = counts[v] || []; return `<a href="#${v}" class="${S.view === v ? "on" : ""}">${ICON[v]}${l}${n && v !== "automations" ? `<span class="count">${n}</span>` : ""}</a>`; }).join("") +
     `<button type="button" id="tab-more" class="${more ? "on" : ""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>More</button>`;
   $("#tab-more").onclick = () => $("#side").classList.add("open");
 }
 function render() {
-  const fn = { dashboard: vDashboard, automations: vAutomations, accounts: vAccounts, content: vContent, create: vCreate, studio: vStudio, library: vLibrary, calendar: vCalendar, activity: vActivity, guide: vGuide, settings: vSettings, admin: vAdmin }[S.view];
+  const fn = { dashboard: vDashboard, automations: vAutomations, accounts: vAccounts, content: vContent, quick: vQuick, create: vCreate, studio: vStudio, library: vLibrary, calendar: vCalendar, activity: vActivity, guide: vGuide, settings: vSettings, admin: vAdmin }[S.view];
   $("#main").innerHTML = (S.schemaError ? `<div class="notice warn"><b>Database not ready.</b> Run the newest <code>schema.sql</code> in Supabase → SQL Editor, then reload. (${esc(S.schemaError)})</div>` : "") + fn();
   bind();
 }
@@ -710,7 +711,7 @@ const createAccount = () => { const c = S.create, a = acct(c.account); return { 
 const createPrompt = () => window.buildPrompt({ format: S.create.format, prompt: S.create.idea }, createAccount(), { style: S.create.style, cta: S.create.cta });
 function applyWritten(f) {
   const c = S.create;
-  c.title = f.title; c.thumb = f.thumbnail_text || ""; c.writtenIdea = c.idea; c.label = f.title; if (f.scenes.length) c.scenes = f.scenes.map(s => ({ ...s }));
+  c.title = f.title; c.thumb = f.thumbnail_text || ""; c.writtenIdea = c.idea.trim(); if (!c.labelTouched) c.label = f.title; if (f.scenes.length) c.scenes = f.scenes.map(s => ({ ...s }));
   c.meta = { description: f.description, tags: f.tags, hashtags: f.hashtags, pinned_comment: f.pinned_comment, script: f.script, video_prompt: f.video_prompt };
 }
 function vCreate() {
@@ -749,13 +750,14 @@ function vCreate() {
       <div class="panel pad"><div class="stage"><canvas id="create-canvas"></canvas></div>
         <button type="button" class="btn block" id="c-make" style="margin-top:14px" ${c.busy ? "disabled" : ""}>Generate video</button>
         <div class="bar"><span id="c-bar"></span></div><div class="small muted" id="c-msg">Recording takes as long as the video lasts. Keep this tab open.${Studio.supportsMp4() ? "" : " This browser saves WebM; use Chrome or Edge for MP4."}</div></div>
-      ${r ? `<div class="panel pad" style="margin-top:14px"><h3>Your video is ready</h3>${r.saved ? `<div class="notice" style="margin:8px 0 0">Saved to your library as <b>${esc(r.saved)}</b>. Pick it by this label in Automations, Content and Write one post.</div>` : ""}<video src="${r.url}" controls playsinline style="width:100%;max-height:420px;border-radius:8px;background:#000;margin-top:8px"></video>
-        <div class="small muted" style="margin:6px 0 10px">${Math.round(r.seconds)} s · ${r.ext.toUpperCase()} · ${(r.blob.size / 1048576).toFixed(1)} MB</div>
-        <div class="row"><button type="button" class="btn" id="c-dl">Download</button>${r.saved ? "" : '<button type="button" class="btn ghost" id="c-lib">Save to library</button>'}<button type="button" class="btn ghost" id="c-post">Make a post with it</button></div>
-        <div class="hint">A post made here waits in Needs approval, so nothing goes live until you approve it.</div></div>` : ""}
+      ${resultPanel(r)}
     </div>
   </div>`;
 }
+const resultPanel = r => r ? `<div class="panel pad" style="margin-top:14px"><h3>Your video is ready</h3>${r.saved ? `<div class="notice" style="margin:8px 0 0">Saved to your library as <b>${esc(r.saved)}</b>. Pick it by this label in Automations, Content and Write one post.</div>` : ""}<video src="${r.url}" controls playsinline style="width:100%;max-height:420px;border-radius:8px;background:#000;margin-top:8px"></video>
+        <div class="small muted" style="margin:6px 0 10px">${Math.round(r.seconds)} s · ${r.ext.toUpperCase()} · ${(r.blob.size / 1048576).toFixed(1)} MB</div>
+        <div class="row"><button type="button" class="btn" id="c-dl">Download</button>${r.saved ? "" : '<button type="button" class="btn ghost" id="c-lib">Save to library</button>'}<button type="button" class="btn ghost" id="c-post">Make a post with it</button></div>
+        <div class="hint">A post made here waits in Needs approval, so nothing goes live until you approve it.</div></div>` : "";
 function startCreatePreview() {
   stopPreview();
   const canvas = $("#create-canvas"); if (!canvas) return;
@@ -782,10 +784,10 @@ const saveToLibrary = async (c, label) => {
   const { error } = await db.from("library_videos").insert({ account_id: c.account || null, name: label, path, url, size: c.result.blob.size }); if (error) throw error;
 };
 // One button: write the scenes if needed, show them, then record the video and save it with a label.
-async function generateVideo() {
+async function generateVideo(opts = {}) {
   const c = S.create;
   if (S.rendering) return toast("Another video is rendering. Try again in a moment.", true);
-  const needsWriting = !createScenes().length || (c.writtenIdea && c.writtenIdea !== c.idea.trim() && c.idea.trim());
+  const idea = c.idea.trim(), needsWriting = opts.quick ? (!createScenes().length || (idea && idea !== c.writtenIdea)) : (!createScenes().length || (c.writtenIdea && c.writtenIdea !== idea && idea));
   if (needsWriting) {
     if (!c.idea.trim()) return toast("Type your idea first, or add scenes yourself.", true);
     c.writing = true; render();
@@ -810,6 +812,28 @@ async function generateVideo() {
   } catch (e) { fail(e); }
   S.rendering = false; c.busy = false; render();
 }
+function bindResult() {
+  const c = S.create; if (!c.result) return;
+    const name = () => (c.label || c.title || createScenes()[0]?.heading || "video").replace(/[^\w\- ]+/g, "").trim().slice(0, 50) || "video";
+    $("#c-dl").onclick = () => { const a = document.createElement("a"); a.href = c.result.url; a.download = name() + "." + c.result.ext; a.click(); };
+    $("#c-lib") && ($("#c-lib").onclick = async e => {
+      e.target.disabled = true;
+      try { const label = name(); await saveToLibrary(c, label); c.result.saved = label; toast("Saved to your video library"); await loadAll(); render(); } catch (err) { fail(err); e.target.disabled = false; }
+    });
+    $("#c-post").onclick = async e => {
+      const a = acct(c.account);
+      if (!a.id) return toast("Pick an account in step 1 to make a post.", true);
+      if (!FORMATS_FOR[a.platform].includes(c.format)) return toast(`${FORMATS[c.format]} doesn't fit a ${a.platform === "youtube" ? "YouTube" : "Instagram"} account. Change the format.`, true);
+      e.target.disabled = true;
+      try {
+        const post = { id: crypto.randomUUID() }, { url } = await uploadBlob(c.result.blob, `${S.user.id}/posts/${post.id}`, c.result.ext), m = c.meta || {};
+        const { error } = await db.from("posts").insert({ id: post.id, account_id: a.id, format: c.format, prompt: c.idea || c.title, title: c.title || createScenes()[0]?.heading || "Untitled", description: m.description || "", tags: m.tags || [], hashtags: m.hashtags || [], pinned_comment: m.pinned_comment || null, thumbnail_text: c.thumb || null, script: m.script || null, video_prompt: m.video_prompt || null, scenes: createScenes(), video_source: "studio", video_url: url, needs_review: true, writer: "chat", status: "review", publish_at: new Date().toISOString() });
+        if (error) throw error;
+        toast("Post created — approve it in Content to publish"); await loadAll(); location.hash = "content";
+      } catch (err) { fail(err); }
+      e.target.disabled = false;
+    };
+  }
 function bindCreate() {
   const c = S.create; let t;
   const later = () => { clearTimeout(t); t = setTimeout(startCreatePreview, 200); };
@@ -847,29 +871,43 @@ function bindCreate() {
     $("#cc-copy").onclick = () => navigator.clipboard.writeText(prompt).then(() => toast("Prompt copied"));
   };
 
-  bindVal("#c-label", "label"); $("#c-autosave").onchange = e => { c.autosave = e.target.checked; };
-  $("#c-make").onclick = generateVideo;
-  if (c.result) {
-    const name = () => (c.label || c.title || createScenes()[0]?.heading || "video").replace(/[^\w\- ]+/g, "").trim().slice(0, 50) || "video";
-    $("#c-dl").onclick = () => { const a = document.createElement("a"); a.href = c.result.url; a.download = name() + "." + c.result.ext; a.click(); };
-    $("#c-lib") && ($("#c-lib").onclick = async e => {
-      e.target.disabled = true;
-      try { const label = name(); await saveToLibrary(c, label); c.result.saved = label; toast("Saved to your video library"); await loadAll(); render(); } catch (err) { fail(err); e.target.disabled = false; }
-    });
-    $("#c-post").onclick = async e => {
-      const a = acct(c.account);
-      if (!a.id) return toast("Pick an account in step 1 to make a post.", true);
-      if (!FORMATS_FOR[a.platform].includes(c.format)) return toast(`${FORMATS[c.format]} doesn't fit a ${a.platform === "youtube" ? "YouTube" : "Instagram"} account. Change the format.`, true);
-      e.target.disabled = true;
-      try {
-        const post = { id: crypto.randomUUID() }, { url } = await uploadBlob(c.result.blob, `${S.user.id}/posts/${post.id}`, c.result.ext), m = c.meta || {};
-        const { error } = await db.from("posts").insert({ id: post.id, account_id: a.id, format: c.format, prompt: c.idea || c.title, title: c.title || createScenes()[0]?.heading || "Untitled", description: m.description || "", tags: m.tags || [], hashtags: m.hashtags || [], pinned_comment: m.pinned_comment || null, thumbnail_text: c.thumb || null, script: m.script || null, video_prompt: m.video_prompt || null, scenes: createScenes(), video_source: "studio", video_url: url, needs_review: true, writer: "chat", status: "review", publish_at: new Date().toISOString() });
-        if (error) throw error;
-        toast("Post created — approve it in Content to publish"); await loadAll(); location.hash = "content";
-      } catch (err) { fail(err); }
-      e.target.disabled = false;
-    };
-  }
+  $("#c-label").oninput = e => { c.label = e.target.value; c.labelTouched = !!e.target.value.trim(); }; $("#c-autosave").onchange = e => { c.autosave = e.target.checked; };
+  $("#c-make").onclick = () => generateVideo();
+  bindResult();
+}
+
+/* ---------- quick video: one prompt in, labelled video out ---------- */
+function vQuick() {
+  const c = S.create;
+  return head("Quick video", "One prompt in, a finished video out. It writes the scenes, shows the preview, makes the video and saves it to your library under a label.") + `
+  <div id="create-page" class="studio create quick">
+    <div class="panel pad">
+      <div class="field"><label for="c-idea">Describe your video in one sentence</label><textarea id="c-idea" rows="4" placeholder="Why a monthly SIP beats an FD over 10 years, with a ₹5,000 example">${esc(c.idea)}</textarea></div>
+      <div class="grid g2">
+        <div class="field"><label for="c-fmt">Format</label><select id="c-fmt">${Object.entries(CREATE_FORMATS).map(([k, v]) => `<option value="${k}" ${k === c.format ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+        <div class="field"><label for="c-acc">Account <span class="muted">(optional)</span></label><select id="c-acc"><option value="">None</option>${S.accounts.map(a => `<option value="${a.id}" ${a.id === c.account ? "selected" : ""}>${a.platform === "youtube" ? "YouTube" : "Instagram"} · ${esc(a.name)}</option>`).join("")}</select></div>
+      </div>
+      <div class="field"><label>Look</label>${themePicker("c-theme", c.theme)}</div>
+      <div class="field"><label for="c-label">Label <span class="muted">(optional, filled in from the title)</span></label><input id="c-label" value="${esc(c.label)}" placeholder="How you'll find this video in other tabs"></div>
+      <div class="hint">To edit the scenes yourself, open <a href="#create">Create video</a>. Your scenes carry over.</div>
+    </div>
+    <div class="sticky">
+      <div class="panel pad"><div class="stage"><canvas id="create-canvas"></canvas></div>
+        <button type="button" class="btn block" id="c-make" style="margin-top:14px" ${c.busy || c.writing ? "disabled" : ""}>${c.writing ? "Writing the scenes…" : "Generate video"}</button>
+        <div class="bar"><span id="c-bar"></span></div><div class="small muted" id="c-msg">Step 1 writes the scenes, step 2 records the video, step 3 saves it. Keep this tab open.</div></div>
+      ${resultPanel(c.result)}
+    </div>
+  </div>`;
+}
+function bindQuick() {
+  const c = S.create; c.autosave = true;
+  $("#c-idea").oninput = e => { c.idea = e.target.value; };
+  $("#c-label").oninput = e => { c.label = e.target.value; c.labelTouched = !!e.target.value.trim(); };
+  $("#c-acc").onchange = e => { c.account = e.target.value; const a = acct(c.account); if (a.platform && !FORMATS_FOR[a.platform].includes(c.format)) { c.format = FORMATS_FOR[a.platform][0]; render(); } if (a.language) c.language = a.language; };
+  $("#c-fmt").onchange = e => { c.format = e.target.value; startCreatePreview(); };
+  $$("[name=c-theme]").forEach(r => r.onchange = () => { c.theme = r.value; setPref("createTheme", r.value); startCreatePreview(); });
+  $("#c-make").onclick = () => generateVideo({ quick: true });
+  startCreatePreview(); bindResult();
 }
 
 /* ---------- calendar ---------- */
@@ -1084,6 +1122,7 @@ function bind() {
   m.querySelectorAll("[data-week]").forEach(el => el.onclick = () => { S.weekOffset = +el.dataset.week === 0 ? 0 : S.weekOffset + +el.dataset.week; render(); });
   m.querySelectorAll("[data-render]").forEach(el => el.onclick = () => renderPost(S.posts.find(p => p.id === el.dataset.render), true));
   if (S.view === "create") bindCreate();
+  if (S.view === "quick") bindQuick();
   if (S.view === "studio") {
     startStudioPreview();
     $("#st-post").onchange = startStudioPreview;

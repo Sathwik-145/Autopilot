@@ -18,7 +18,7 @@ Every post goes: **written** → **video** → optional **approval** → **uploa
 
 Posts set to the Claude-chat writer are written together: **Write all in Claude** puts every waiting post in one message (one Send, one paste).
 
-**Create video** page: one prompt and one button writes the scenes, shows the preview, records the video and saves it to the library under a label. Pick any saved video by its label from a post, "Write one post", or the Library page (where you can rename it). `POST /api/write` lets this page use the free AI or your Claude key.
+**Quick video** page: one sentence in, a finished labelled video out (writes scenes, previews, records, saves to the library). **Create video** page: one prompt and one button writes the scenes, shows the preview, records the video and saves it to the library under a label. Pick any saved video by its label from a post, "Write one post", or the Library page (where you can rename it). `POST /api/write` lets this page use the free AI or your Claude key.
 
 ## What's in the repo
 | Path | What it is |

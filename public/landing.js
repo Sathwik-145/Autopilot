@@ -23,6 +23,7 @@
     ["users", "Unlimited accounts", "Every YouTube channel and Instagram account you run, each with its own niche, language, audience and upload connection."],
     ["loop", "Unlimited automations", "“Finance Short daily at 6 pm”, “2 Reels on Mon, Wed, Fri”. Pick days, time, time zone and posts per run."],
     ["play", "One-press Run today", "One button starts every active automation on every account at once. They also run by themselves on schedule.", "Core"],
+    ["zap", "Quick video: one prompt", "Type one sentence and press one button. It writes the scenes, shows the preview, makes the video and saves it under a label you can pick later.", "New"],
     ["play", "Create a video on demand", "Type an idea, let AI write the scenes or write your own, pick a look and generate a video now. Download it, save it to your library, or turn it into a post.", "New"],
     ["film", "Free 2D video studio", "Animated text videos with music for Shorts, Reels, posts and long videos, recorded in your browser as MP4."],
     ["grid", "Your video library", "Upload a batch of videos once. Each run takes the next unused one for its account.", "New"],
