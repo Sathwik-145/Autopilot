@@ -139,8 +139,8 @@ window.Studio = (() => {
   const supportsMp4 = () => pickMime(true).startsWith("video/mp4");
 
   // Live looping preview (no recording).
-  function preview(canvas, post, account, theme) {
-    const [W, H] = SIZES[post.format] || SIZES.short;
+  function preview(canvas, post, account, theme, scale = 1) {
+    const [W0, H0] = SIZES[post.format] || SIZES.short, W = Math.round(W0 * scale), H = Math.round(H0 * scale);
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d"), show = slides(post, account), t0 = performance.now();
     let raf, on = true;

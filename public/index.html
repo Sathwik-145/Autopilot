@@ -9,23 +9,25 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<script>try{for(var k in localStorage){if(/^sb-.*-auth-token$/.test(k)){document.documentElement.classList.add("has-session");break}}}catch(e){}</script>
 </head>
 <body>
 
-<!-- ============ Signed-out ============ -->
-<div id="landing" class="hide">
+<!-- ============ Signed-out (visible without logging in) ============ -->
+<div id="landing">
   <header class="l-nav"><div class="l-wrap spread">
-    <a class="brand" href="/"><span class="brand-mark"></span>Autopilot</a>
-    <nav class="row l-links"><a href="#features">Features</a><a href="#how">How it works</a><a href="#writers">Writers</a><a class="btn sm" href="#signin">Sign in</a></nav>
+    <a class="brand" href="#top"><span class="brand-mark"></span>Autopilot</a>
+    <nav class="row l-links"><a href="#features">Features</a><a href="#how">How it works</a><a href="#videos">Videos</a><a href="#templates">Templates</a><a href="#faq">FAQ</a><a class="btn sm" href="#signin">Sign in</a></nav>
   </div></header>
 
-  <section class="l-hero"><div class="l-wrap l-hero-grid">
+  <section class="l-hero" id="top"><div class="l-wrap l-hero-grid">
     <div>
       <h1>Your channels, posting themselves.</h1>
-      <p class="lead">Add your YouTube channels and Instagram accounts, tell each one what to post and when, then press one red button. AI writes it, the studio animates it, and it goes live.</p>
-      <div class="hero-demo" aria-hidden="true">
-        <canvas id="hero-canvas"></canvas>
-        <div class="hero-demo-cap"><span class="plat youtube sm"></span><span>A Short made by the built-in studio, playing live</span></div>
+      <p class="lead">Add every YouTube channel and Instagram account you run. Tell each one what to post and when. Press one red button each day: AI writes it, the studio makes the video, and it goes live.</p>
+      <div class="row" style="margin-bottom:26px"><a class="btn big cta-up" href="#signin">Create free account</a><a class="btn big ghost-light" href="#how">See how it works</a></div>
+      <div class="hero-demo">
+        <canvas id="hero-canvas" aria-label="A Short made by the built-in studio, playing live"></canvas>
+        <div class="hero-demo-cap"><b>This video was made by the built-in studio.</b><span id="hero-look">Look: Midnight</span><span>No camera, no editor, no subscription.</span></div>
       </div>
     </div>
     <div class="auth panel" id="signin">
@@ -40,46 +42,90 @@
         <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" minlength="6" required></div>
         <button class="btn block" id="auth-btn">Sign in</button>
         <p class="small muted" id="auth-msg" role="status"></p>
-        <p class="small"><a href="#" id="forgot">Forgot password?</a></p>
+        <p class="small"><a href="#signin" id="forgot">Forgot password?</a></p>
       </form>
+      <p class="small muted" style="margin:14px 0 0">Works with no API key. Your data is private to your login.</p>
     </div>
+  </div></section>
+
+  <section class="l-stats"><div class="l-wrap stats-row">
+    <div><b>2</b><span>platforms: YouTube and Instagram</span></div>
+    <div><b>∞</b><span>accounts and automations</span></div>
+    <div><b>3</b><span>ways to write, none needs a key</span></div>
+    <div><b>6</b><span>video looks with music</span></div>
+    <div><b>1</b><span>button to run every account</span></div>
   </div></section>
 
   <section class="l-sec" id="how"><div class="l-wrap">
     <h2 class="l-h">How one post gets made</h2>
     <p class="l-sub">The same five steps run for every Short, Reel and video, on every account.</p>
     <ol class="pipe">
-      <li><span class="pipe-n">1</span><b>Automation fires</b><span>On its schedule, or when you press Run today.</span></li>
-      <li><span class="pipe-n">2</span><b>AI writes it</b><span>Hook, scenes, title, description, tags, hashtags, pinned comment.</span></li>
-      <li><span class="pipe-n">3</span><b>Video is made</b><span>The built-in 2D studio animates the scenes with music, or your Drive or AI tool supplies it.</span></li>
-      <li><span class="pipe-n">4</span><b>You approve</b><span>Optional. Skip it and everything posts by itself.</span></li>
-      <li><span class="pipe-n">5</span><b>It publishes</b><span>Zapier uploads to YouTube or Instagram and you get an email.</span></li>
+      <li><span class="pipe-n">1</span><b>An automation fires</b><span>On its schedule, or when you press Run today.</span></li>
+      <li><span class="pipe-n">2</span><b>AI writes it</b><span>Hook, scenes, title, description, tags, hashtags and a pinned comment.</span></li>
+      <li><span class="pipe-n">3</span><b>The video is made</b><span>The studio animates it with music, or the next video from your library is used.</span></li>
+      <li><span class="pipe-n">4</span><b>You approve (optional)</b><span>Skip approval and everything posts by itself.</span></li>
+      <li><span class="pipe-n">5</span><b>It publishes</b><span>Zapier uploads it to YouTube or Instagram, and you get an email.</span></li>
     </ol>
+    <div class="day panel">
+      <h3>A day with Autopilot</h3>
+      <div class="day-grid">
+        <div><span class="day-t">Morning</span><p>Open the dashboard and press <b>Run today</b>.</p></div>
+        <div><span class="day-t">Two minutes later</span><p>Press <b>Write all in Claude</b> if you chose your Claude chat, press Send, paste the reply.</p></div>
+        <div><span class="day-t">While you work</span><p>Videos are made and posted. Anything that needs you waits in one list.</p></div>
+        <div><span class="day-t">Evening</span><p>Check the calendar and activity log. Emails tell you what went live.</p></div>
+      </div>
+    </div>
   </div></section>
 
   <section class="l-sec alt" id="features"><div class="l-wrap">
     <h2 class="l-h">Everything included</h2>
-    <div class="feat-grid">
-      <div class="feat"><span class="feat-i yt"></span><h3>Many channels</h3><p>Add every YouTube channel and Instagram account you run, each with its own niche, language and upload connection.</p></div>
-      <div class="feat"><span class="feat-i auto"></span><h3>Unlimited automations</h3><p>“Finance Short daily at 6 pm”, “2 Reels on Mon, Wed, Fri”. Each picks its days, time, time zone and how many posts.</p></div>
-      <div class="feat"><span class="feat-i run"></span><h3>One-press Run today</h3><p>A single button starts every active automation at once. Leave the page open and it writes, renders and publishes.</p></div>
-      <div class="feat"><span class="feat-i studio"></span><h3>Free 2D video studio</h3><p>Animated text videos with music in six looks, sized for Shorts, Reels and long videos. No video tool or subscription needed.</p></div>
-      <div class="feat"><span class="feat-i ai"></span><h3>Three ways to write</h3><p>Free AI with no key, your Claude API key for top quality, or your own Claude chat with the prompt filled in for you.</p></div>
-      <div class="feat"><span class="feat-i ok"></span><h3>Approve before posting</h3><p>Turn approval on for any automation. Edit the title, caption or video, then approve with one click.</p></div>
-      <div class="feat"><span class="feat-i yt"></span><h3>Your own video library</h3><p>Made videos in Claude, Canva or CapCut? Upload a batch once and each daily run posts the next one.</p></div>
-      <div class="feat"><span class="feat-i cal"></span><h3>Calendar and history</h3><p>See every post and every upcoming run by week, and a log of every step the robot took.</p></div>
-      <div class="feat"><span class="feat-i mail"></span><h3>Email alerts</h3><p>Get told when something publishes, fails, or needs you. Private keys stay write-only.</p></div>
+    <p class="l-sub">Every feature is in the free version.</p>
+    <div class="feat-grid" id="feat-grid"></div>
+  </div></section>
+
+  <section class="l-sec" id="videos"><div class="l-wrap">
+    <h2 class="l-h">Where the videos come from</h2>
+    <p class="l-sub">Pick a source for each automation. Mix them freely across accounts.</p>
+    <div class="grid g3 src-grid">
+      <div class="panel pad"><span class="pill ok">Free, default</span><h3>Built-in 2D studio</h3><p>Animated text videos with music, recorded in your browser as MP4 and stored in your database. Sized for Shorts (9:16), Reels (9:16), posts (4:5) and long videos (16:9).</p></div>
+      <div class="panel pad"><span class="pill info">Hands-off</span><h3>My video library</h3><p>Drag in a batch of videos made in Claude, Canva, CapCut or on your phone. Each run takes the next unused one for the account and tells you when you are running low.</p></div>
+      <div class="panel pad"><span class="pill">Your tools</span><h3>Drive, AI tool or a link</h3><p>Zapier can take the next file from a Google Drive folder, your AI video tool can send one back by webhook, or you can paste a link or upload a file into any post.</p></div>
+    </div>
+    <h3 style="margin:38px 0 6px">Six looks for the studio</h3>
+    <p class="muted" style="margin:0 0 16px">Live previews of the same video in each look. Choose one per automation.</p>
+    <div class="looks" id="looks"></div>
+  </div></section>
+
+  <section class="l-sec alt" id="writers"><div class="l-wrap">
+    <h2 class="l-h">Three ways to write, no key needed</h2>
+    <div class="grid g3" style="margin-top:26px">
+      <div class="panel pad"><span class="pill ok">No setup</span><h3>Free AI</h3><p class="muted">Built into the Cloudflare server. Writes every post on its own, with no key and no cost.</p></div>
+      <div class="panel pad"><span class="pill info">Best quality</span><h3>Claude API key</h3><p class="muted">Paste a key from the Anthropic Console and every post is written by Claude, fully automatic. Billed per use by Anthropic.</p></div>
+      <div class="panel pad"><span class="pill warn">Your claude.ai</span><h3>Your Claude chat</h3><p class="muted">One click opens Claude with all of today's posts in one message. Press Send, paste the reply back once. A website cannot sign in to your chat for you, so this one needs your two clicks.</p></div>
     </div>
   </div></section>
 
-  <section class="l-sec" id="writers"><div class="l-wrap">
-    <h2 class="l-h">Pick how it writes</h2>
-    <div class="grid g3">
-      <div class="panel pad"><span class="pill ok">No setup</span><h3 style="margin-top:10px">Free AI</h3><p class="muted">Built into the Cloudflare server. Works fully on its own, with no key. Good quality, around 20 posts a day free.</p></div>
-      <div class="panel pad"><span class="pill info">Best quality</span><h3 style="margin-top:10px">Claude API key</h3><p class="muted">Paste a key from the Anthropic Console and every post is written by Claude, fully automatic. Paid per use.</p></div>
-      <div class="panel pad"><span class="pill warn">Your claude.ai</span><h3 style="margin-top:10px">Claude chat</h3><p class="muted">One click opens Claude with all of today’s posts in one message. Press Send, paste the reply back once. Uses your normal Claude account.</p></div>
-    </div>
-    <p class="center" style="margin-top:28px"><a class="btn" href="#signin" id="cta-up">Create your account</a></p>
+  <section class="l-sec" id="templates"><div class="l-wrap">
+    <h2 class="l-h">Start from a template</h2>
+    <p class="l-sub">Pick one when you create an automation. It fills in the topic, style, look and schedule. Change anything.</p>
+    <div class="tpl-grid" id="tpl-grid"></div>
+  </div></section>
+
+  <section class="l-sec alt" id="faq"><div class="l-wrap narrow">
+    <h2 class="l-h">Questions</h2>
+    <details><summary>Do I need a Claude API key?</summary><p>No. The free AI writes by default. A Claude API key (from console.anthropic.com) gives the best quality and is optional. You can also write in your own Claude chat.</p></details>
+    <details><summary>Can it log in to my claude.ai account by itself?</summary><p>No. No website can sign in to a personal claude.ai account and run it. What Autopilot does is open Claude with the prompt ready for all your posts at once, so it takes one Send and one paste.</p></details>
+    <details><summary>How does a video reach YouTube and Instagram?</summary><p>The finished video's link is sent to Zapier (or Make or n8n). You connect each channel once inside Zapier, and Autopilot never sees your Google or Instagram password. Step-by-step recipes are inside the app.</p></details>
+    <details><summary>Does it post while my computer is off?</summary><p>Writing and publishing run on the server every minute. Studio videos are recorded in an open browser tab, so those wait until you open the site. Videos from your library, Drive or an AI tool do not need the tab.</p></details>
+    <details><summary>Can I run many accounts?</summary><p>Yes. Add as many YouTube channels and Instagram accounts as you like, each with its own niche, language, upload connection and automations. Press Run today to start them all.</p></details>
+    <details><summary>Is my data private?</summary><p>Each login only sees its own accounts, posts and videos. Saved keys are write-only: they cannot be read back from the browser.</p></details>
+    <details><summary>What does it cost?</summary><p>Autopilot itself is free to run on Cloudflare, Supabase and Zapier's free tiers within their limits. A Claude API key, a paid Zapier plan or an AI video tool are optional extras you pay those companies for.</p></details>
+  </div></section>
+
+  <section class="l-cta"><div class="l-wrap center">
+    <h2>Set it up once. Press one button a day.</h2>
+    <p>Create an account, add a channel, make an automation from a template, and press Run today.</p>
+    <a class="btn big cta-up" href="#signin">Create free account</a>
   </div></section>
   <footer class="l-foot"><div class="l-wrap spread small muted"><span>Autopilot</span><span>Runs on Cloudflare, Supabase and Zapier</span></div></footer>
 </div>
@@ -111,6 +157,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script src="studio.js"></script>
+<script src="templates.js"></script>
+<script src="landing.js"></script>
 <script type="module">import { buildPrompt, parseReply, buildBatchPrompt, parseBatch } from "./prompt.js"; Object.assign(window, { buildPrompt, parseReply, buildBatchPrompt, parseBatch });</script>
 <script src="app.js"></script>
 </body>

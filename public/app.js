@@ -1,4 +1,9 @@
 /* Autopilot dashboard — plain JS + Supabase. */
+if (!window.supabase) {
+  const m = document.getElementById("auth-msg");
+  if (m) m.textContent = "The sign-in service could not load. Check your connection, then reload this page.";
+  throw new Error("Supabase library did not load");
+}
 const db = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -99,7 +104,7 @@ function setMode(m) {
 }
 $("#tab-in").onclick = () => setMode("in");
 $("#tab-up").onclick = () => setMode("up");
-$("#cta-up").onclick = () => setMode("up");
+$$(".cta-up").forEach(b => b.addEventListener("click", () => setMode("up")));
 $("#auth-form").onsubmit = async e => {
   e.preventDefault();
   const email = $("#em").value.trim(), password = $("#pw").value, btn = $("#auth-btn");
@@ -126,15 +131,16 @@ $("#menu").onclick = () => $("#side").classList.toggle("open");
 document.addEventListener("click", e => { const s = $("#side"); if (s.classList.contains("open") && !s.contains(e.target) && !e.target.closest("#menu,#tab-more")) s.classList.remove("open"); });
 
 function showLanding() {
+  document.documentElement.classList.remove("has-session");
   $("#app").classList.add("hide"); $("#landing").classList.remove("hide");
-  if (!heroPreview && window.Studio) heroPreview = Studio.preview($("#hero-canvas"), SAMPLE.post, SAMPLE.account, "midnight");
+  window.startLanding && window.startLanding();
 }
 db.auth.onAuthStateChange(async (ev, session) => {
   if (ev === "PASSWORD_RECOVERY") return resetPasswordModal();
   if (session?.user && S.user?.id === session.user.id) return;
   S.user = session?.user || null;
   if (!S.user) return showLanding();
-  heroPreview?.stop(); heroPreview = null;
+  window.stopLanding && window.stopLanding();
   $("#landing").classList.add("hide"); $("#app").classList.remove("hide");
   $("#who").textContent = S.user.email;
   renderNav();
@@ -175,6 +181,7 @@ const VIEWS = ["dashboard", "automations", "accounts", "content", "studio", "lib
 const LABEL = { dashboard: "Dashboard", automations: "Automations", accounts: "Accounts", content: "Content", studio: "Video studio", library: "Video library", calendar: "Calendar", activity: "Activity", guide: "How it works", settings: "Settings", admin: "Admin" };
 window.addEventListener("hashchange", route);
 function route() {
+  if (!S.user) return;
   const h = location.hash.slice(1);
   S.view = VIEWS.includes(h) ? h : "dashboard";
   if (S.view === "admin" && S.profile?.role !== "admin") S.view = "dashboard";
@@ -269,7 +276,7 @@ function autoCard(a) {
     <div class="small muted">${a.days.length === 7 ? "Every day" : a.days.map(d => DAYS[d]).join(", ")} at ${esc(a.run_time)} (${esc(a.timezone)})</div>
     <div class="row small"><span class="tag">${plural(a.per_run, "post")} per run</span><span class="tag">Writer: ${WRITERS[a.writer || "auto"][0]}</span><span class="tag">Video: ${(SOURCES[a.video_source] || SOURCES.studio)[0]}</span><span class="tag">${a.approval === "review" ? "I approve first" : "Posts automatically"}</span></div>
     <div class="spread small"><span class="muted">${a.active ? (a.next_run_at ? "Next run " + fmtDate(a.next_run_at) : "Scheduling…") : "Paused"} · ${made.length} made, ${pub} published</span>
-      <span class="row"><button class="btn sm" data-run="${a.id}">Run now</button><button class="btn ghost sm" data-edit-auto="${a.id}">Edit</button><button class="btn danger sm" data-del-auto="${a.id}">Delete</button></span></div>
+      <span class="row"><button class="btn sm" data-run="${a.id}">Run now</button><button class="btn ghost sm" data-edit-auto="${a.id}">Edit</button><button class="btn ghost sm" data-dup-auto="${a.id}" title="Make a paused copy">Copy</button><button class="btn danger sm" data-del-auto="${a.id}">Delete</button></span></div>
   </div>`;
 }
 const radios = (name, map, cur) => `<div class="choices">${Object.entries(map).map(([k, [t, d]]) => `<label class="choice"><input type="radio" name="${name}" value="${k}" ${cur === k ? "checked" : ""}><b>${t}</b><span>${d}</span></label>`).join("")}</div>`;
@@ -278,6 +285,7 @@ function autoForm(a = {}) {
   if (!S.accounts.length) { toast("Add an account first.", true); location.hash = "accounts"; return; }
   const days = a.days || [0, 1, 2, 3, 4, 5, 6];
   modal(a.id ? "Edit automation" : "New automation", `
+    ${a.id ? "" : `<div class="field tpl"><label for="f-tpl">Start from a template</label><select id="f-tpl"><option value="">Blank — I'll fill it in</option>${(window.TEMPLATES || []).map(t => `<option value="${t.id}">${esc(t.name)} · ${t.platform === "youtube" ? "YouTube" : "Instagram"} ${FORMATS[t.format]}</option>`).join("")}</select><div class="hint">Fills in a topic, style, look and schedule. Change anything you like.</div></div>`}
     <div class="form-sec"><h4><span class="n">1</span>Where it posts</h4>
       <div class="field"><label for="f-name">Automation name</label><input id="f-name" required value="${esc(a.name || "")}" placeholder="Daily finance Short"></div>
       <div class="grid g2">
@@ -330,6 +338,17 @@ function autoForm(a = {}) {
     $("#lib-note").innerHTML = `${plural(n, "unused video")} in the library for this account. <a href="#library">Upload more</a>`;
   };
   $("#f-acc").onchange = () => { setFormats(); studioOpts(); }; setFormats();
+  $("#f-tpl") && ($("#f-tpl").onchange = e => {
+    const t = (window.TEMPLATES || []).find(x => x.id === e.target.value); if (!t) return;
+    const acc = S.accounts.find(x => x.platform === t.platform);
+    if (acc) { $("#f-acc").value = acc.id; setFormats(); } else toast(`Add a ${t.platform === "youtube" ? "YouTube channel" : "Instagram account"} to use this template fully.`, true);
+    $("#f-fmt").value = t.format; if ($("#f-fmt").value !== t.format) setFormats();
+    if (!$("#f-name").value) $("#f-name").value = t.name;
+    $("#f-topic").value = t.topic; $("#f-style").value = t.style; $("#f-cta").value = t.cta; $("#f-time").value = t.time; $("#f-per").value = t.per;
+    $$("[name=f-day]").forEach(c => c.checked = t.days.includes(+c.value));
+    const th = document.querySelector(`[name=f-theme][value=${t.theme}]`); if (th) th.checked = true;
+    studioOpts();
+  });
   $$("[name=f-src]").forEach(r => r.onchange = studioOpts); studioOpts();
 }
 async function runAutomation(a, silent) {
@@ -857,6 +876,12 @@ function bind() {
     if (error) return fail(error); toast(el.checked ? "Automation on" : "Automation paused"); kick(); await loadAll(); render();
   });
   m.querySelectorAll("[data-edit-auto]").forEach(el => el.onclick = () => autoForm(S.automations.find(a => a.id === el.dataset.editAuto)));
+  m.querySelectorAll("[data-dup-auto]").forEach(el => el.onclick = async () => {
+    const a = S.automations.find(x => x.id === el.dataset.dupAuto), keep = ["account_id", "format", "topic", "style", "cta", "video_source", "approval", "days", "run_time", "timezone", "per_run", "writer", "theme", "music"];
+    const row = Object.fromEntries(keep.map(k => [k, a[k]])); row.name = a.name + " (copy)"; row.active = false;
+    const { error } = await db.from("automations").insert(row); if (error) return fail(error);
+    toast("Copied. The copy is paused — edit it, then turn it on."); await loadAll(); render();
+  });
   m.querySelectorAll("[data-del-auto]").forEach(el => el.onclick = async () => {
     if (!confirm("Delete this automation? Posts it already made stay.")) return;
     const { error } = await db.from("automations").delete().eq("id", el.dataset.delAuto); if (error) return fail(error);
