@@ -425,13 +425,14 @@ function newPostForm() {
     <div class="field"><label for="n-prompt">Idea</label><textarea id="n-prompt" required placeholder="Why SIPs beat FDs over 10 years, with a ₹5,000/month example"></textarea></div>
     <div class="field"><label>Who writes it</label>${radios("n-writer", WRITERS, "auto")}</div>
     <div class="field"><label>Video</label>${radios("n-src", SOURCES, "studio")}</div>
-    <div class="field" id="n-url-f"><label for="n-url">Video link <span class="muted">(if you already have it)</span></label><input id="n-url" placeholder="https://…"></div>
+    <div class="field" id="n-url-f"><label for="n-url">Video link <span class="muted">(if you already have it)</span></label><input id="n-url" placeholder="https://…">
+      ${S.library.length ? `<select id="n-lib" style="margin-top:8px"><option value="">…or choose a video from my library</option>${S.library.map(v => `<option value="${v.id}">${esc(v.name)}${v.post_id ? " (already used)" : ""}</option>`).join("")}</select>` : ""}</div>
     <div class="grid g2"><div class="field"><label for="n-when">Publish at</label><input id="n-when" type="datetime-local"><div class="hint">Empty = as soon as it's ready.</div></div>
     <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="n-rev"> Let me approve first</label></div></div>`,
     async () => {
       const when = $("#n-when").value, val = n => document.querySelector(`[name=${n}]:checked`).value;
       const row = { account_id: $("#n-acc").value, format: $("#n-fmt").value, prompt: $("#n-prompt").value.trim(), video_source: val("n-src"), writer: val("n-writer"),
-        video_url: $("#n-url").value.trim() || null, needs_review: $("#n-rev").checked, publish_at: when ? new Date(when).toISOString() : null, status: "pending_generation" };
+        video_url: $("#n-url").value.trim() || S.library.find(v => v.id === $("#n-lib")?.value)?.url || null, needs_review: $("#n-rev").checked, publish_at: when ? new Date(when).toISOString() : null, status: "pending_generation" };
       if (!row.prompt) throw new Error("Write the idea first.");
       const { data, error } = await db.from("posts").insert(row).select("id"); if (error) throw error;
       data?.forEach(r => S.watch.add(r.id));
@@ -477,6 +478,7 @@ function postDetail(id) {
     <div class="field"><label for="p-pin">Pinned comment</label><input id="p-pin" value="${esc(p.pinned_comment || "")}" ${editable ? "" : "disabled"}></div>
     <div class="grid g2">
       <div class="field"><label for="p-url">Video link</label><input id="p-url" value="${esc(p.video_url || "")}" placeholder="https://…" ${editable ? "" : "disabled"}>
+        ${editable && libFor(p.account_id).length ? `<select id="p-lib" style="margin-top:8px"><option value="">Choose a video from my library…</option>${libFor(p.account_id).map(v => `<option value="${v.id}">${esc(v.name)}${v.post_id ? " (already used)" : ""}</option>`).join("")}</select>` : ""}
         ${editable ? `<div class="hint">or <label class="linklike" for="p-file">upload a video file</label><input type="file" id="p-file" accept="video/*" class="hide"> <span id="p-file-msg"></span></div>` : ""}</div>
       <div class="field"><label for="p-when">Publish at</label><input id="p-when" type="datetime-local" value="${local}" ${editable ? "" : "disabled"}></div>
     </div>
@@ -493,6 +495,17 @@ function postDetail(id) {
       toast(row.status === "scheduled" ? "Saved and scheduled" : "Saved"); kick();
     } : null, "Save changes", true, `<button type="button" class="btn danger" id="p-del" style="margin-right:auto">Delete</button>`);
 
+  $("#p-lib") && ($("#p-lib").onchange = async e => {
+    const v = S.library.find(x => x.id === e.target.value); if (!v) return;
+    try {
+      const upd = { video_url: v.url };
+      if (["needs_video", "ready_to_render", "failed"].includes(p.status) && p.title) { upd.status = p.needs_review ? "review" : "scheduled"; upd.error = null; }
+      const { error } = await db.from("posts").update(upd).eq("id", p.id); if (error) throw error;
+      if (!v.post_id) await db.from("library_videos").update({ post_id: p.id, used_at: new Date().toISOString() }).eq("id", v.id).is("post_id", null);
+      toast(`Using “${v.name}”` + (upd.status ? (upd.status === "review" ? " — waiting for approval" : " — publishing") : "")); kick();
+      closeModal(); await loadAll(); render(); postDetail(p.id);
+    } catch (err) { fail(err); }
+  });
   $("#p-file") && ($("#p-file").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try {
@@ -614,6 +627,7 @@ function startStudioPreview() {
 }
 
 /* ---------- uploads + video library ---------- */
+const libFor = accId => S.library.filter(v => !v.account_id || v.account_id === accId).sort((a, b) => !!a.post_id - !!b.post_id);
 const MAX_MB = 50;
 async function uploadVideo(file, base) {
   if (!file.type.startsWith("video/")) throw new Error(`${file.name} is not a video file.`);
@@ -642,7 +656,7 @@ function vLibrary() {
       <video src="${esc(v.url)}#t=0.5" preload="metadata" muted playsinline controls></video>
       <div class="pad" style="padding:12px"><div class="t small" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(v.name)}">${esc(v.name)}</div>
       <div class="small muted">${v.account_id ? esc(a.name) : "Any account"} · ${(v.size / 1048576).toFixed(1)} MB</div>
-      <div class="spread" style="margin-top:8px">${v.post_id ? `<a href="#" class="pill ok" data-post-link="${v.post_id}">Used${post?.title ? ": " + esc(post.title.slice(0, 24)) : ""}</a>` : v.used_at ? '<span class="pill">Used (post deleted)</span>' : '<span class="pill info">Unused</span>'}<button class="icon-btn" data-del-vid="${v.id}" aria-label="Delete video">✕</button></div></div></div>`; }).join("") || `<div class="panel empty" style="grid-column:1/-1"><b>No videos yet</b>Upload a batch once; your automations will use one per run.</div>`}</div>`;
+      <div class="spread" style="margin-top:8px"><button class="btn ghost sm" data-ren-vid="${v.id}">Rename</button></div><div class="spread" style="margin-top:8px">${v.post_id ? `<a href="#" class="pill ok" data-post-link="${v.post_id}">Used${post?.title ? ": " + esc(post.title.slice(0, 24)) : ""}</a>` : v.used_at ? '<span class="pill">Used (post deleted)</span>' : '<span class="pill info">Unused</span>'}<button class="icon-btn" data-del-vid="${v.id}" aria-label="Delete video">✕</button></div></div></div>`; }).join("") || `<div class="panel empty" style="grid-column:1/-1"><b>No videos yet</b>Upload a batch once; your automations will use one per run.</div>`}</div>`;
 }
 async function uploadLibrary(files) {
   const acc = $("#lib-acc").value || null, box = $("#lib-progress");
@@ -689,14 +703,14 @@ function batchChatModal() {
 }
 
 /* ---------- create a video on demand ---------- */
-S.create = { account: "", format: "short", idea: "", language: "English", style: "", title: "", thumb: "", cta: "", scenes: [{ heading: "", body: "" }], theme: pref("createTheme", "midnight"), music: true, meta: {}, result: null, writing: false, busy: false };
+S.create = { account: "", format: "short", idea: "", language: "English", style: "", title: "", thumb: "", cta: "", scenes: [{ heading: "", body: "" }], theme: pref("createTheme", "midnight"), music: true, meta: {}, result: null, writing: false, busy: false, label: "", autosave: true, writtenIdea: "" };
 const CREATE_FORMATS = { short: "YouTube Short · 9:16", reel: "Instagram Reel · 9:16", post: "Instagram post · 4:5", video: "Long video · 16:9" };
 const createScenes = () => S.create.scenes.filter(s => s.heading.trim());
 const createAccount = () => { const c = S.create, a = acct(c.account); return { platform: ["reel", "post"].includes(c.format) ? "instagram" : "youtube", name: "my channel", ...a, language: c.language || a.language || "English" }; };
 const createPrompt = () => window.buildPrompt({ format: S.create.format, prompt: S.create.idea }, createAccount(), { style: S.create.style, cta: S.create.cta });
 function applyWritten(f) {
   const c = S.create;
-  c.title = f.title; c.thumb = f.thumbnail_text || ""; if (f.scenes.length) c.scenes = f.scenes.map(s => ({ ...s }));
+  c.title = f.title; c.thumb = f.thumbnail_text || ""; c.writtenIdea = c.idea; c.label = f.title; if (f.scenes.length) c.scenes = f.scenes.map(s => ({ ...s }));
   c.meta = { description: f.description, tags: f.tags, hashtags: f.hashtags, pinned_comment: f.pinned_comment, script: f.script, video_prompt: f.video_prompt };
 }
 function vCreate() {
@@ -714,8 +728,9 @@ function vCreate() {
           <div class="field"><label for="c-lang">Language</label><input id="c-lang" value="${esc(c.language)}"></div>
           <div class="field"><label for="c-style">Style <span class="muted">(optional)</span></label><input id="c-style" value="${esc(c.style)}" placeholder="Energetic, short sentences"></div>
         </div>
-        <div class="row"><button type="button" class="btn" id="c-write" ${c.writing ? "disabled" : ""}>${c.writing ? "Writing…" : "Write scenes with AI"}</button><button type="button" class="btn ghost" id="c-chat">Write in my Claude chat</button></div>
-        <div class="hint">AI uses your Claude key if saved, otherwise the free AI. Or skip this and type your own scenes below.</div></div>
+        <div class="callout" style="margin:4px 0 12px"><div class="small"><b>One prompt, one button.</b> Press <b>Generate video</b> on the right: the scenes are written, you see the preview, then the video is made and saved to your library.</div></div>
+        <div class="row"><button type="button" class="btn ghost" id="c-write" ${c.writing ? "disabled" : ""}>${c.writing ? "Writing…" : "Only write the scenes"}</button><button type="button" class="btn ghost" id="c-chat">Write in my Claude chat</button></div>
+        <div class="hint">Writing uses your Claude key if saved, otherwise the free AI. You can also type your own scenes below and skip the idea.</div></div>
       <div class="form-sec"><h4><span class="n">2</span>Scenes</h4>
         <div class="grid g2">
           <div class="field"><label for="c-title">Title</label><input id="c-title" value="${esc(c.title)}"></div>
@@ -726,14 +741,17 @@ function vCreate() {
         <button type="button" class="btn ghost sm" id="c-add">Add scene</button></div>
       <div class="form-sec"><h4><span class="n">3</span>Look</h4>${themePicker("c-theme", c.theme)}
         <label class="check" style="margin-top:12px"><input type="checkbox" id="c-music" ${c.music ? "checked" : ""}> Add soft background music</label></div>
+      <div class="form-sec"><h4><span class="n">4</span>Save it</h4>
+        <div class="field"><label for="c-label">Label <span class="muted">(how you'll find it in other tabs)</span></label><input id="c-label" value="${esc(c.label)}" placeholder="Filled in from the title"></div>
+        <label class="check"><input type="checkbox" id="c-autosave" ${c.autosave ? "checked" : ""}> Save to my video library automatically</label></div>
     </div>
     <div class="sticky">
       <div class="panel pad"><div class="stage"><canvas id="create-canvas"></canvas></div>
         <button type="button" class="btn block" id="c-make" style="margin-top:14px" ${c.busy ? "disabled" : ""}>Generate video</button>
         <div class="bar"><span id="c-bar"></span></div><div class="small muted" id="c-msg">Recording takes as long as the video lasts. Keep this tab open.${Studio.supportsMp4() ? "" : " This browser saves WebM; use Chrome or Edge for MP4."}</div></div>
-      ${r ? `<div class="panel pad" style="margin-top:14px"><h3>Your video is ready</h3><video src="${r.url}" controls playsinline style="width:100%;max-height:420px;border-radius:8px;background:#000;margin-top:8px"></video>
+      ${r ? `<div class="panel pad" style="margin-top:14px"><h3>Your video is ready</h3>${r.saved ? `<div class="notice" style="margin:8px 0 0">Saved to your library as <b>${esc(r.saved)}</b>. Pick it by this label in Automations, Content and Write one post.</div>` : ""}<video src="${r.url}" controls playsinline style="width:100%;max-height:420px;border-radius:8px;background:#000;margin-top:8px"></video>
         <div class="small muted" style="margin:6px 0 10px">${Math.round(r.seconds)} s · ${r.ext.toUpperCase()} · ${(r.blob.size / 1048576).toFixed(1)} MB</div>
-        <div class="row"><button type="button" class="btn" id="c-dl">Download</button><button type="button" class="btn ghost" id="c-lib">Save to library</button><button type="button" class="btn ghost" id="c-post">Make a post with it</button></div>
+        <div class="row"><button type="button" class="btn" id="c-dl">Download</button>${r.saved ? "" : '<button type="button" class="btn ghost" id="c-lib">Save to library</button>'}<button type="button" class="btn ghost" id="c-post">Make a post with it</button></div>
         <div class="hint">A post made here waits in Needs approval, so nothing goes live until you approve it.</div></div>` : ""}
     </div>
   </div>`;
@@ -750,6 +768,47 @@ async function uploadBlob(blob, base, ext) {
   const path = `${base}.${ext}`, up = await db.storage.from("videos").upload(path, blob, { contentType: blob.type, upsert: true });
   if (up.error) throw up.error;
   return { path, url: db.storage.from("videos").getPublicUrl(path).data.publicUrl };
+}
+async function writeScenes() {
+  const c = S.create, { data } = await db.auth.getSession();
+  const r = await fetch("/api/write", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (data.session?.access_token || "") }, body: JSON.stringify({ prompt: createPrompt() }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Writing failed (" + r.status + "). Try “Write in my Claude chat”.");
+  applyWritten(window.parseReply(j.text)); toast(`Scenes written by ${j.by}`);
+}
+const saveToLibrary = async (c, label) => {
+  const safe = label.replace(/[^\w\- ]+/g, "").trim().slice(0, 50).replace(/ /g, "_") || "video";
+  const { path, url } = await uploadBlob(c.result.blob, `${S.user.id}/library/${Date.now()}-${safe}`, c.result.ext);
+  const { error } = await db.from("library_videos").insert({ account_id: c.account || null, name: label, path, url, size: c.result.blob.size }); if (error) throw error;
+};
+// One button: write the scenes if needed, show them, then record the video and save it with a label.
+async function generateVideo() {
+  const c = S.create;
+  if (S.rendering) return toast("Another video is rendering. Try again in a moment.", true);
+  const needsWriting = !createScenes().length || (c.writtenIdea && c.writtenIdea !== c.idea.trim() && c.idea.trim());
+  if (needsWriting) {
+    if (!c.idea.trim()) return toast("Type your idea first, or add scenes yourself.", true);
+    c.writing = true; render();
+    try { await writeScenes(); } catch (e) { fail(e); c.writing = false; render(); return; }
+    c.writing = false; render();
+    await new Promise(r => setTimeout(r, 1800)); // let the preview of the new scenes play for a moment
+  }
+  const sc = createScenes();
+  if (!sc.length) return toast("Add at least one scene first.", true);
+  S.rendering = true; c.busy = true; $("#c-make").disabled = true; stopPreview();
+  try {
+    const post = { format: c.format, title: c.title || sc[0].heading, thumbnail_text: c.thumb, cta: c.cta, scenes: sc };
+    const out = await Studio.render(post, createAccount(), { canvas: $("#create-canvas"), theme: c.theme, withMusic: c.music, onProgress: f => { $("#c-bar").style.width = Math.round(f * 100) + "%"; $("#c-msg").textContent = `Recording ${Math.round(f * 100)}%…`; } });
+    if (c.result) URL.revokeObjectURL(c.result.url);
+    c.result = { ...out, url: URL.createObjectURL(out.blob), saved: "" };
+    if (c.autosave) {
+      $("#c-msg").textContent = "Saving to your library…";
+      const label = (c.label || c.title || sc[0].heading).trim(); c.label = label;
+      try { await saveToLibrary(c, label); c.result.saved = label; await loadAll(); } catch (e) { fail(e); }
+    }
+    toast("Video ready");
+  } catch (e) { fail(e); }
+  S.rendering = false; c.busy = false; render();
 }
 function bindCreate() {
   const c = S.create; let t;
@@ -775,18 +834,7 @@ function bindCreate() {
   $("#c-music").onchange = e => { c.music = e.target.checked; };
   startCreatePreview();
 
-  $("#c-write").onclick = async () => {
-    if (!c.idea.trim()) return toast("Type the idea first.", true);
-    c.writing = true; render();
-    try {
-      const { data } = await db.auth.getSession();
-      const r = await fetch("/api/write", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (data.session?.access_token || "") }, body: JSON.stringify({ prompt: createPrompt() }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Writing failed (" + r.status + "). Try “Write in my Claude chat”.");
-      applyWritten(window.parseReply(j.text)); toast(`Scenes written by ${j.by}`);
-    } catch (e) { fail(e); }
-    c.writing = false; render();
-  };
+  $("#c-write").onclick = async () => { if (!c.idea.trim()) return toast("Type the idea first.", true); c.writing = true; render(); try { await writeScenes(); } catch (e) { fail(e); } c.writing = false; render(); };
   $("#c-chat").onclick = () => {
     if (!c.idea.trim()) return toast("Type the idea first.", true);
     const prompt = createPrompt();
@@ -799,32 +847,15 @@ function bindCreate() {
     $("#cc-copy").onclick = () => navigator.clipboard.writeText(prompt).then(() => toast("Prompt copied"));
   };
 
-  $("#c-make").onclick = async () => {
-    const sc = createScenes();
-    if (!sc.length) return toast("Add at least one scene first, or write them with AI.", true);
-    if (S.rendering) return toast("Another video is rendering. Try again in a moment.", true);
-    S.rendering = true; c.busy = true; $("#c-make").disabled = true; stopPreview();
-    try {
-      const post = { format: c.format, title: c.title || sc[0].heading, thumbnail_text: c.thumb, cta: c.cta, scenes: sc };
-      const out = await Studio.render(post, createAccount(), { canvas: $("#create-canvas"), theme: c.theme, withMusic: c.music, onProgress: f => { $("#c-bar").style.width = Math.round(f * 100) + "%"; $("#c-msg").textContent = `Recording ${Math.round(f * 100)}%…`; } });
-      if (c.result) URL.revokeObjectURL(c.result.url);
-      c.result = { ...out, url: URL.createObjectURL(out.blob) };
-      toast("Video ready");
-    } catch (e) { fail(e); }
-    S.rendering = false; c.busy = false; render();
-  };
+  bindVal("#c-label", "label"); $("#c-autosave").onchange = e => { c.autosave = e.target.checked; };
+  $("#c-make").onclick = generateVideo;
   if (c.result) {
-    const name = () => (c.title || createScenes()[0]?.heading || "video").replace(/[^\w\- ]+/g, "").trim().slice(0, 50) || "video";
+    const name = () => (c.label || c.title || createScenes()[0]?.heading || "video").replace(/[^\w\- ]+/g, "").trim().slice(0, 50) || "video";
     $("#c-dl").onclick = () => { const a = document.createElement("a"); a.href = c.result.url; a.download = name() + "." + c.result.ext; a.click(); };
-    $("#c-lib").onclick = async e => {
+    $("#c-lib") && ($("#c-lib").onclick = async e => {
       e.target.disabled = true;
-      try {
-        const { path, url } = await uploadBlob(c.result.blob, `${S.user.id}/library/${Date.now()}-${name().replace(/ /g, "_")}`, c.result.ext);
-        const { error } = await db.from("library_videos").insert({ account_id: c.account || null, name: name() + "." + c.result.ext, path, url, size: c.result.blob.size }); if (error) throw error;
-        toast("Saved to your video library"); await loadAll();
-      } catch (err) { fail(err); }
-      e.target.disabled = false;
-    };
+      try { const label = name(); await saveToLibrary(c, label); c.result.saved = label; toast("Saved to your video library"); await loadAll(); render(); } catch (err) { fail(err); e.target.disabled = false; }
+    });
     $("#c-post").onclick = async e => {
       const a = acct(c.account);
       if (!a.id) return toast("Pick an account in step 1 to make a post.", true);
@@ -1076,6 +1107,11 @@ function bind() {
     ["dragleave", "drop"].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.remove("over"); }));
     d.addEventListener("drop", e => e.dataTransfer.files.length && uploadLibrary(e.dataTransfer.files));
     m.querySelectorAll("[data-post-link]").forEach(el => el.onclick = e => { e.preventDefault(); postDetail(el.dataset.postLink); });
+    m.querySelectorAll("[data-ren-vid]").forEach(el => el.onclick = async () => {
+      const v = S.library.find(x => x.id === el.dataset.renVid), n = prompt("Label for this video", v.name); if (!n || !n.trim()) return;
+      const { error } = await db.from("library_videos").update({ name: n.trim() }).eq("id", v.id); if (error) return fail(error);
+      toast("Renamed"); await loadAll(); render();
+    });
     m.querySelectorAll("[data-del-vid]").forEach(el => el.onclick = async () => {
       const v = S.library.find(x => x.id === el.dataset.delVid);
       if (!confirm(`Delete ${v.name}?`)) return;
