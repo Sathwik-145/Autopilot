@@ -7,6 +7,7 @@ function fakeSupabase(posts) {
   const calls = [];
   globalThis.fetch = async (url, opt = {}) => {
     const u = new URL(url), path = u.pathname.replace("/rest/v1/", ""), q = u.searchParams;
+    if (u.pathname === "/auth/v1/user") return new Response(JSON.stringify(opt.headers?.Authorization === "Bearer good" ? { id: "u1" } : { msg: "bad" }), { status: opt.headers?.Authorization === "Bearer good" ? 200 : 401 });
     calls.push(opt.method || "GET", path);
     const match = p => [...q.entries()].every(([k, v]) => {
       if (k === "select" || k === "order" || k === "limit" || k === "or") return true;
@@ -75,4 +76,13 @@ test("library source takes the next unused video, then reports an empty library"
   assert.equal(waiting.length, 1);
   assert.match(waiting[0].error, /library is empty/);
   assert.equal(globalThis.LIB[0].post_id, done[0].id);
+});
+
+test("/api/write needs a valid login and then writes with the free AI", async () => {
+  fakeSupabase([]);
+  const env = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_SECRET_KEY: "k", AI: { run: async () => ({ response: '{"title":"Hi","scenes":[{"heading":"A"}]}' }) } };
+  const call = tok => worker.fetch(new Request("https://s/api/write", { method: "POST", headers: { authorization: "Bearer " + tok }, body: JSON.stringify({ prompt: "Write a short video about saving money every month" }) }), env, { waitUntil() {} });
+  assert.equal((await call("bad")).status, 401);
+  const ok = await call("good"), j = await ok.json();
+  assert.equal(ok.status, 200); assert.equal(j.by, "Free AI"); assert.match(j.text, /"title":"Hi"/);
 });

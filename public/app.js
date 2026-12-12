@@ -20,6 +20,7 @@ const ICON = {
   accounts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6"/></svg>',
   content: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg>',
   library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M17.5 14v7M14 17.5h7"/></svg>',
+  create: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
   studio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   activity: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
@@ -173,12 +174,12 @@ setInterval(async () => {
   const watching = [...S.watch].some(id => IN_PROGRESS.includes(S.posts.find(p => p.id === id)?.status));
   if (!watching && Date.now() - lastPoll < 15000) return;
   lastPoll = Date.now();
-  await loadAll(); if (!$("#studio-stage")) render();
+  await loadAll(); if (!$("#studio-stage,#create-page")) render();
 }, 4000);
 
 /* ---------- routing ---------- */
-const VIEWS = ["dashboard", "automations", "accounts", "content", "studio", "library", "calendar", "activity", "guide", "settings", "admin"];
-const LABEL = { dashboard: "Dashboard", automations: "Automations", accounts: "Accounts", content: "Content", studio: "Video studio", library: "Video library", calendar: "Calendar", activity: "Activity", guide: "How it works", settings: "Settings", admin: "Admin" };
+const VIEWS = ["dashboard", "create", "automations", "accounts", "content", "studio", "library", "calendar", "activity", "guide", "settings", "admin"];
+const LABEL = { dashboard: "Dashboard", automations: "Automations", accounts: "Accounts", content: "Content", create: "Create video", studio: "Render queue", library: "Video library", calendar: "Calendar", activity: "Activity", guide: "How it works", settings: "Settings", admin: "Admin" };
 window.addEventListener("hashchange", route);
 function route() {
   if (!S.user) return;
@@ -197,14 +198,14 @@ function renderNav() {
     const [n, cls] = counts[v] || [];
     return `${v === "guide" ? '<div style="height:10px"></div>' : ""}<a href="#${v}" class="${S.view === v ? "on" : ""}" title="${LABEL[v]}">${ICON[v]}${LABEL[v]}${n ? `<span class="count ${cls || ""}">${n}</span>` : ""}</a>`;
   }).join("");
-  const tabs = [["dashboard", "Home"], ["automations", "Automations"], ["content", "Content"], ["studio", "Studio"]];
+  const tabs = [["dashboard", "Home"], ["create", "Create"], ["automations", "Automations"], ["content", "Content"]];
   const more = !tabs.some(([v]) => v === S.view);
   $("#tabbar").innerHTML = tabs.map(([v, l]) => { const [n] = counts[v] || []; return `<a href="#${v}" class="${S.view === v ? "on" : ""}">${ICON[v]}${l}${n && v !== "automations" ? `<span class="count">${n}</span>` : ""}</a>`; }).join("") +
     `<button type="button" id="tab-more" class="${more ? "on" : ""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>More</button>`;
   $("#tab-more").onclick = () => $("#side").classList.add("open");
 }
 function render() {
-  const fn = { dashboard: vDashboard, automations: vAutomations, accounts: vAccounts, content: vContent, studio: vStudio, library: vLibrary, calendar: vCalendar, activity: vActivity, guide: vGuide, settings: vSettings, admin: vAdmin }[S.view];
+  const fn = { dashboard: vDashboard, automations: vAutomations, accounts: vAccounts, content: vContent, create: vCreate, studio: vStudio, library: vLibrary, calendar: vCalendar, activity: vActivity, guide: vGuide, settings: vSettings, admin: vAdmin }[S.view];
   $("#main").innerHTML = (S.schemaError ? `<div class="notice warn"><b>Database not ready.</b> Run the newest <code>schema.sql</code> in Supabase → SQL Editor, then reload. (${esc(S.schemaError)})</div>` : "") + fn();
   bind();
 }
@@ -571,7 +572,7 @@ async function renderPost(p, manual) {
     fail(e);
   }
   S.rendering = false; dock.classList.add("hide"); $("#dock-bar").style.width = "0";
-  await loadAll(); if (!$(".modal-bg") && !$("#studio-stage")) render();
+  await loadAll(); if (!$(".modal-bg") && !$("#studio-stage,#create-page")) render();
 }
 function pumpRender() {
   if (S.rendering || !pref("autoRender", true)) return;
@@ -583,7 +584,7 @@ const stopPreview = () => { preview?.stop(); preview = null; };
 function vStudio() {
   const queue = S.posts.filter(p => ["ready_to_render", "rendering_video"].includes(p.status));
   const withScenes = S.posts.filter(p => p.title).slice(0, 30);
-  return head("Video studio", "Turns each post's scenes into an animated 2D video with music — free, right in your browser — and uploads it so Zapier can post it.") + `
+  return head("Render queue", "Videos for written posts are made here, one after another, and uploaded so Zapier can post them. To make a video from a new idea, use Create video.", `<a class="btn" href="#create">Create video</a>`) + `
   <div class="studio">
     <div class="panel pad"><div class="stage" id="studio-stage"><canvas id="studio-canvas"></canvas></div>
       <div class="field" style="margin-top:14px"><label for="st-post">Preview a post</label><select id="st-post"><option value="">Sample: SIP vs FD Short</option>${withScenes.map(p => `<option value="${p.id}">${esc(p.title)}</option>`).join("")}</select></div>
@@ -685,6 +686,159 @@ function batchChatModal() {
     }, "Use this reply", true);
   $("#b-open").onclick = () => { navigator.clipboard?.writeText(prompt).catch(() => {}); window.open("https://claude.ai/new?q=" + encodeURIComponent(prompt), "_blank", "noopener"); toast("Claude opened — prompt also copied"); };
   $("#b-copy").onclick = () => navigator.clipboard.writeText(prompt).then(() => toast("Prompt copied"));
+}
+
+/* ---------- create a video on demand ---------- */
+S.create = { account: "", format: "short", idea: "", language: "English", style: "", title: "", thumb: "", cta: "", scenes: [{ heading: "", body: "" }], theme: pref("createTheme", "midnight"), music: true, meta: {}, result: null, writing: false, busy: false };
+const CREATE_FORMATS = { short: "YouTube Short · 9:16", reel: "Instagram Reel · 9:16", post: "Instagram post · 4:5", video: "Long video · 16:9" };
+const createScenes = () => S.create.scenes.filter(s => s.heading.trim());
+const createAccount = () => { const c = S.create, a = acct(c.account); return { platform: ["reel", "post"].includes(c.format) ? "instagram" : "youtube", name: "my channel", ...a, language: c.language || a.language || "English" }; };
+const createPrompt = () => window.buildPrompt({ format: S.create.format, prompt: S.create.idea }, createAccount(), { style: S.create.style, cta: S.create.cta });
+function applyWritten(f) {
+  const c = S.create;
+  c.title = f.title; c.thumb = f.thumbnail_text || ""; if (f.scenes.length) c.scenes = f.scenes.map(s => ({ ...s }));
+  c.meta = { description: f.description, tags: f.tags, hashtags: f.hashtags, pinned_comment: f.pinned_comment, script: f.script, video_prompt: f.video_prompt };
+}
+function vCreate() {
+  const c = S.create, r = c.result;
+  return head("Create video", "Make a 2D animated video right now. Let AI write the scenes or type your own, pick a look, and generate it. Then download it, save it to your library, or turn it into a post.") + `
+  <div id="create-page" class="studio create">
+    <div class="panel pad">
+      <div class="form-sec"><h4><span class="n">1</span>What is it about</h4>
+        <div class="grid g2">
+          <div class="field"><label for="c-acc">Account <span class="muted">(optional)</span></label><select id="c-acc"><option value="">No account — just make a video</option>${S.accounts.map(a => `<option value="${a.id}" ${a.id === c.account ? "selected" : ""}>${a.platform === "youtube" ? "YouTube" : "Instagram"} · ${esc(a.name)}</option>`).join("")}</select></div>
+          <div class="field"><label for="c-fmt">Format</label><select id="c-fmt">${Object.entries(CREATE_FORMATS).map(([k, v]) => `<option value="${k}" ${k === c.format ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+        </div>
+        <div class="field"><label for="c-idea">Idea</label><textarea id="c-idea" placeholder="Why ₹5,000 a month in an SIP beats an FD over 10 years">${esc(c.idea)}</textarea></div>
+        <div class="grid g2">
+          <div class="field"><label for="c-lang">Language</label><input id="c-lang" value="${esc(c.language)}"></div>
+          <div class="field"><label for="c-style">Style <span class="muted">(optional)</span></label><input id="c-style" value="${esc(c.style)}" placeholder="Energetic, short sentences"></div>
+        </div>
+        <div class="row"><button type="button" class="btn" id="c-write" ${c.writing ? "disabled" : ""}>${c.writing ? "Writing…" : "Write scenes with AI"}</button><button type="button" class="btn ghost" id="c-chat">Write in my Claude chat</button></div>
+        <div class="hint">AI uses your Claude key if saved, otherwise the free AI. Or skip this and type your own scenes below.</div></div>
+      <div class="form-sec"><h4><span class="n">2</span>Scenes</h4>
+        <div class="grid g2">
+          <div class="field"><label for="c-title">Title</label><input id="c-title" value="${esc(c.title)}"></div>
+          <div class="field"><label for="c-thumb">Opening text <span class="muted">(max 5 words)</span></label><input id="c-thumb" value="${esc(c.thumb)}"></div>
+        </div>
+        <div class="field"><label for="c-cta">Closing line <span class="muted">(optional)</span></label><input id="c-cta" value="${esc(c.cta)}" placeholder="Follow for a money tip every day"></div>
+        ${c.scenes.map((s, i) => `<div class="scene-row" data-sc="${i}"><span class="scene-n">${i + 1}</span><div><input class="sh" value="${esc(s.heading)}" placeholder="Heading, up to 8 words" aria-label="Scene ${i + 1} heading"><textarea class="sb" rows="2" placeholder="Supporting line, up to 22 words" aria-label="Scene ${i + 1} text">${esc(s.body)}</textarea></div><button type="button" class="icon-btn sx" aria-label="Remove scene ${i + 1}">✕</button></div>`).join("")}
+        <button type="button" class="btn ghost sm" id="c-add">Add scene</button></div>
+      <div class="form-sec"><h4><span class="n">3</span>Look</h4>${themePicker("c-theme", c.theme)}
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="c-music" ${c.music ? "checked" : ""}> Add soft background music</label></div>
+    </div>
+    <div class="sticky">
+      <div class="panel pad"><div class="stage"><canvas id="create-canvas"></canvas></div>
+        <button type="button" class="btn block" id="c-make" style="margin-top:14px" ${c.busy ? "disabled" : ""}>Generate video</button>
+        <div class="bar"><span id="c-bar"></span></div><div class="small muted" id="c-msg">Recording takes as long as the video lasts. Keep this tab open.${Studio.supportsMp4() ? "" : " This browser saves WebM; use Chrome or Edge for MP4."}</div></div>
+      ${r ? `<div class="panel pad" style="margin-top:14px"><h3>Your video is ready</h3><video src="${r.url}" controls playsinline style="width:100%;max-height:420px;border-radius:8px;background:#000;margin-top:8px"></video>
+        <div class="small muted" style="margin:6px 0 10px">${Math.round(r.seconds)} s · ${r.ext.toUpperCase()} · ${(r.blob.size / 1048576).toFixed(1)} MB</div>
+        <div class="row"><button type="button" class="btn" id="c-dl">Download</button><button type="button" class="btn ghost" id="c-lib">Save to library</button><button type="button" class="btn ghost" id="c-post">Make a post with it</button></div>
+        <div class="hint">A post made here waits in Needs approval, so nothing goes live until you approve it.</div></div>` : ""}
+    </div>
+  </div>`;
+}
+function startCreatePreview() {
+  stopPreview();
+  const canvas = $("#create-canvas"); if (!canvas) return;
+  const c = S.create, sc = createScenes();
+  const post = sc.length || c.title ? { format: c.format, title: c.title || sc[0]?.heading, thumbnail_text: c.thumb, cta: c.cta, scenes: sc.length ? sc : null } : { ...SAMPLE.post, format: c.format };
+  preview = Studio.preview(canvas, post, createAccount(), c.theme);
+}
+async function uploadBlob(blob, base, ext) {
+  if (blob.size > MAX_MB * 1048576) throw new Error(`This video is ${(blob.size / 1048576).toFixed(0)} MB; the limit is ${MAX_MB} MB. Use fewer scenes.`);
+  const path = `${base}.${ext}`, up = await db.storage.from("videos").upload(path, blob, { contentType: blob.type, upsert: true });
+  if (up.error) throw up.error;
+  return { path, url: db.storage.from("videos").getPublicUrl(path).data.publicUrl };
+}
+function bindCreate() {
+  const c = S.create; let t;
+  const later = () => { clearTimeout(t); t = setTimeout(startCreatePreview, 200); };
+  const bindVal = (sel, key, after) => { const el = $(sel); el.oninput = el.onchange = () => { c[key] = el.value; after && after(); }; };
+  bindVal("#c-idea", "idea"); bindVal("#c-lang", "language"); bindVal("#c-style", "style");
+  bindVal("#c-title", "title", later); bindVal("#c-thumb", "thumb", later); bindVal("#c-cta", "cta", later);
+  $("#c-acc").onchange = e => {
+    c.account = e.target.value; const a = acct(c.account);
+    if (a.platform && !FORMATS_FOR[a.platform].includes(c.format)) c.format = FORMATS_FOR[a.platform][0];
+    if (a.language) c.language = a.language;
+    render();
+  };
+  $("#c-fmt").onchange = e => { c.format = e.target.value; startCreatePreview(); };
+  $$("[data-sc]").forEach(row => {
+    const i = +row.dataset.sc;
+    row.querySelector(".sh").oninput = e => { c.scenes[i].heading = e.target.value; later(); };
+    row.querySelector(".sb").oninput = e => { c.scenes[i].body = e.target.value; later(); };
+    row.querySelector(".sx").onclick = () => { c.scenes.splice(i, 1); if (!c.scenes.length) c.scenes.push({ heading: "", body: "" }); render(); };
+  });
+  $("#c-add").onclick = () => { c.scenes.push({ heading: "", body: "" }); render(); };
+  $$("[name=c-theme]").forEach(r => r.onchange = () => { c.theme = r.value; setPref("createTheme", r.value); startCreatePreview(); });
+  $("#c-music").onchange = e => { c.music = e.target.checked; };
+  startCreatePreview();
+
+  $("#c-write").onclick = async () => {
+    if (!c.idea.trim()) return toast("Type the idea first.", true);
+    c.writing = true; render();
+    try {
+      const { data } = await db.auth.getSession();
+      const r = await fetch("/api/write", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (data.session?.access_token || "") }, body: JSON.stringify({ prompt: createPrompt() }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Writing failed (" + r.status + "). Try “Write in my Claude chat”.");
+      applyWritten(window.parseReply(j.text)); toast(`Scenes written by ${j.by}`);
+    } catch (e) { fail(e); }
+    c.writing = false; render();
+  };
+  $("#c-chat").onclick = () => {
+    if (!c.idea.trim()) return toast("Type the idea first.", true);
+    const prompt = createPrompt();
+    modal("Write in your Claude chat", `<ol class="steps" style="margin-top:4px">
+      <li><b>Open Claude.</b> The prompt is filled in and copied. If the box is empty, paste with <span class="kbd">Ctrl</span>+<span class="kbd">V</span>.<div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="cc-open">Open in Claude</button><button type="button" class="btn ghost sm" id="cc-copy">Copy prompt</button></div></li>
+      <li><b>Press Send</b> and wait for the answer.</li>
+      <li><b>Copy Claude's whole reply</b> and paste it here.<textarea id="cc-reply" rows="6" style="margin-top:8px"></textarea></li></ol>`,
+      async () => { applyWritten(window.parseReply($("#cc-reply").value)); toast("Scenes imported"); }, "Use this reply", true);
+    $("#cc-open").onclick = () => { navigator.clipboard?.writeText(prompt).catch(() => {}); window.open("https://claude.ai/new?q=" + encodeURIComponent(prompt), "_blank", "noopener"); toast("Claude opened — prompt also copied"); };
+    $("#cc-copy").onclick = () => navigator.clipboard.writeText(prompt).then(() => toast("Prompt copied"));
+  };
+
+  $("#c-make").onclick = async () => {
+    const sc = createScenes();
+    if (!sc.length) return toast("Add at least one scene first, or write them with AI.", true);
+    if (S.rendering) return toast("Another video is rendering. Try again in a moment.", true);
+    S.rendering = true; c.busy = true; $("#c-make").disabled = true; stopPreview();
+    try {
+      const post = { format: c.format, title: c.title || sc[0].heading, thumbnail_text: c.thumb, cta: c.cta, scenes: sc };
+      const out = await Studio.render(post, createAccount(), { canvas: $("#create-canvas"), theme: c.theme, withMusic: c.music, onProgress: f => { $("#c-bar").style.width = Math.round(f * 100) + "%"; $("#c-msg").textContent = `Recording ${Math.round(f * 100)}%…`; } });
+      if (c.result) URL.revokeObjectURL(c.result.url);
+      c.result = { ...out, url: URL.createObjectURL(out.blob) };
+      toast("Video ready");
+    } catch (e) { fail(e); }
+    S.rendering = false; c.busy = false; render();
+  };
+  if (c.result) {
+    const name = () => (c.title || createScenes()[0]?.heading || "video").replace(/[^\w\- ]+/g, "").trim().slice(0, 50) || "video";
+    $("#c-dl").onclick = () => { const a = document.createElement("a"); a.href = c.result.url; a.download = name() + "." + c.result.ext; a.click(); };
+    $("#c-lib").onclick = async e => {
+      e.target.disabled = true;
+      try {
+        const { path, url } = await uploadBlob(c.result.blob, `${S.user.id}/library/${Date.now()}-${name().replace(/ /g, "_")}`, c.result.ext);
+        const { error } = await db.from("library_videos").insert({ account_id: c.account || null, name: name() + "." + c.result.ext, path, url, size: c.result.blob.size }); if (error) throw error;
+        toast("Saved to your video library"); await loadAll();
+      } catch (err) { fail(err); }
+      e.target.disabled = false;
+    };
+    $("#c-post").onclick = async e => {
+      const a = acct(c.account);
+      if (!a.id) return toast("Pick an account in step 1 to make a post.", true);
+      if (!FORMATS_FOR[a.platform].includes(c.format)) return toast(`${FORMATS[c.format]} doesn't fit a ${a.platform === "youtube" ? "YouTube" : "Instagram"} account. Change the format.`, true);
+      e.target.disabled = true;
+      try {
+        const post = { id: crypto.randomUUID() }, { url } = await uploadBlob(c.result.blob, `${S.user.id}/posts/${post.id}`, c.result.ext), m = c.meta || {};
+        const { error } = await db.from("posts").insert({ id: post.id, account_id: a.id, format: c.format, prompt: c.idea || c.title, title: c.title || createScenes()[0]?.heading || "Untitled", description: m.description || "", tags: m.tags || [], hashtags: m.hashtags || [], pinned_comment: m.pinned_comment || null, thumbnail_text: c.thumb || null, script: m.script || null, video_prompt: m.video_prompt || null, scenes: createScenes(), video_source: "studio", video_url: url, needs_review: true, writer: "chat", status: "review", publish_at: new Date().toISOString() });
+        if (error) throw error;
+        toast("Post created — approve it in Content to publish"); await loadAll(); location.hash = "content";
+      } catch (err) { fail(err); }
+      e.target.disabled = false;
+    };
+  }
 }
 
 /* ---------- calendar ---------- */
@@ -898,6 +1052,7 @@ function bind() {
   m.querySelectorAll("[data-filter-go]").forEach(el => el.addEventListener("click", () => { S.filter = el.dataset.filterGo; }));
   m.querySelectorAll("[data-week]").forEach(el => el.onclick = () => { S.weekOffset = +el.dataset.week === 0 ? 0 : S.weekOffset + +el.dataset.week; render(); });
   m.querySelectorAll("[data-render]").forEach(el => el.onclick = () => renderPost(S.posts.find(p => p.id === el.dataset.render), true));
+  if (S.view === "create") bindCreate();
   if (S.view === "studio") {
     startStudioPreview();
     $("#st-post").onchange = startStudioPreview;

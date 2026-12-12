@@ -18,6 +18,8 @@ Every post goes: **written** → **video** → optional **approval** → **uploa
 
 Posts set to the Claude-chat writer are written together: **Write all in Claude** puts every waiting post in one message (one Send, one paste).
 
+**Create video** page: type an idea (or your own scenes), generate a 2D video on demand, then download it, save it to the library, or make a post from it. `POST /api/write` lets this page use the free AI or your Claude key.
+
 ## What's in the repo
 | Path | What it is |
 |---|---|

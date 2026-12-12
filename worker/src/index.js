@@ -25,6 +25,7 @@ export default {
         if (url.pathname === "/api/health") return json({ ok: true, time: new Date().toISOString(), supabase: !!env.SUPABASE_SECRET_KEY, email: !!env.BREVO_API_KEY, free_ai: !!env.AI, claude_fallback: !!env.ANTHROPIC_KEY });
         if (url.pathname === "/api/kick" && req.method === "POST") { ctx.waitUntil(tick(env)); return json({ ok: true }); }
         if (url.pathname === "/api/callback" && req.method === "POST") return await callback(req, env);
+        if (url.pathname === "/api/write" && req.method === "POST") return await writeApi(req, env);
         return json({ error: "Not found" }, 404);
       } catch (e) { return json({ error: String(e.message || e) }, 500); }
     }
@@ -32,7 +33,7 @@ export default {
   }
 };
 
-const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST,GET,OPTIONS" };
+const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization", "access-control-allow-methods": "POST,GET,OPTIONS" };
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", ...cors } });
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -281,4 +282,19 @@ async function callback(req, env) {
   }
   if (Object.keys(body).length) await updPost(env, p.id, body);
   return json({ ok: true, status: body.status || p.status });
+}
+
+// POST /api/write {prompt}  (Authorization: Bearer <user's Supabase access token>)
+// Lets the Create video page write scenes on demand with the user's key, the server's key, or the free AI.
+async function writeApi(req, env) {
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) return json({ error: "Sign in first." }, 401);
+  const r = await fetch(env.SUPABASE_URL + "/auth/v1/user", { headers: { apikey: env.SUPABASE_SECRET_KEY || "", Authorization: "Bearer " + token } });
+  const user = r.ok ? await r.json() : null;
+  if (!user?.id) return json({ error: "Your session expired. Sign in again." }, 401);
+  const b = await req.json().catch(() => ({}));
+  const prompt = String(b.prompt || "").slice(0, 8000);
+  if (prompt.length < 20) return json({ error: "Write the idea first." }, 400);
+  const { text, by } = await writeWithAI(env, await secrets(env, user.id), prompt);
+  return json({ text, by });
 }

@@ -371,3 +371,11 @@ details summary:after{content:"+";font-size:22px;line-height:1;color:var(--mut)}
 details[open] summary:after{content:"–"}
 details p{margin:10px 0 0;color:var(--mut)}
 .l-cta{background:var(--side);color:#fff;padding:72px 0}.l-cta h2{font-size:clamp(26px,3.6vw,40px);max-width:20ch;margin:0 auto}.l-cta p{color:#b9c3db;margin:12px 0 24px}
+
+/* create video */
+.create{grid-template-columns:minmax(0,1fr) minmax(260px,360px)}
+@media(max-width:860px){.create{grid-template-columns:1fr}}
+.sticky{position:sticky;top:16px}@media(max-width:860px){.sticky{position:static}}
+.scene-row{display:grid;grid-template-columns:28px 1fr 28px;gap:10px;align-items:start;margin-bottom:12px}
+.scene-row textarea{min-height:56px;margin-top:6px}
+.scene-n{width:26px;height:26px;border-radius:50%;background:var(--pri-soft);color:var(--pri);display:grid;place-items:center;font-weight:700;font-size:13px;margin-top:6px}
