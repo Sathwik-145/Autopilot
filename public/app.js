@@ -773,7 +773,11 @@ async function uploadBlob(blob, base, ext) {
 }
 async function writeScenes() {
   const c = S.create, { data } = await db.auth.getSession();
-  const r = await fetch("/api/write", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (data.session?.access_token || "") }, body: JSON.stringify({ prompt: createPrompt() }) });
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 50000);
+  let r;
+  try { r = await fetch("/api/write", { method: "POST", signal: ctl.signal, headers: { "content-type": "application/json", authorization: "Bearer " + (data.session?.access_token || "") }, body: JSON.stringify({ prompt: createPrompt() }) }); }
+  catch (e) { throw new Error(e.name === "AbortError" ? "The AI took longer than 50 seconds and was stopped. Press Generate video to try again, or use “Write in my Claude chat”, or type your own scenes." : "Could not reach the writer (" + (e.message || "network error") + "). Check your connection and that the latest version is deployed."); }
+  finally { clearTimeout(timer); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Writing failed (" + r.status + "). Try “Write in my Claude chat”.");
   applyWritten(window.parseReply(j.text)); toast(`Scenes written by ${j.by}`);

@@ -130,6 +130,7 @@ async function writeWithAI(env, s, prompt) {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      signal: AbortSignal.timeout(40000),
       body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-sonnet-5-5", max_tokens: 4000, messages: [{ role: "user", content: prompt }] })
     });
     const j = await r.json();
@@ -140,7 +141,7 @@ async function writeWithAI(env, s, prompt) {
     let last;
     for (const model of [env.FREE_AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"]) {
       try {
-        const out = await env.AI.run(model, { messages: [{ role: "system", content: "You reply with one valid JSON object only." }, { role: "user", content: prompt }], max_tokens: 3000 });
+        const out = await Promise.race([env.AI.run(model, { messages: [{ role: "system", content: "You reply with one valid JSON object only." }, { role: "user", content: prompt }], max_tokens: 2000 }), new Promise((_, rej) => setTimeout(() => rej(new Error("timed out after 20 s")), 20000))]);
         const text = typeof out?.response === "string" ? out.response : JSON.stringify(out?.response ?? out);
         parseReply(text); // make sure it is usable before accepting
         return { text, by: "Free AI" };
