@@ -25,7 +25,7 @@ window.Studio = (() => {
     let t = 0;
     out.forEach(s => {
       const words = (s.heading + " " + s.body).split(/\s+/).length;
-      s.dur = s.kind === "title" ? 3 : s.kind === "end" ? 3 : Math.min(7.5, Math.max(3.4, 1.6 + words * 0.3));
+      s.dur = s.kind === "title" ? 2.2 : s.kind === "end" ? 2.4 : Math.min(6, Math.max(2.8, 1.3 + words * 0.24));
       s.start = t; t += s.dur;
     });
     return { list: out, total: t };
@@ -116,19 +116,25 @@ window.Studio = (() => {
   }
 
   // Soft chord pad that changes with each slide.
-  function music(ac, show, startAt) {
-    const dest = ac.createMediaStreamDestination(), master = ac.createGain();
-    master.gain.value = 0.11; master.connect(dest);
+  // Soft chord pad that changes with each slide. Works on a live or an offline audio context.
+  function musicInto(ac, destination, show, startAt) {
+    const master = ac.createGain();
+    master.gain.value = 0.11; master.connect(destination);
     const chords = [[220, 277.18, 329.63], [196, 246.94, 293.66], [174.61, 220, 261.63], [196, 246.94, 329.63]];
-    show.list.forEach((s, i) => chords[i % 4].forEach(f => {
+    show.list.forEach((sl, i) => chords[i % 4].forEach(f => {
       const o = ac.createOscillator(), gn = ac.createGain();
       o.type = "sine"; o.frequency.value = f; o.connect(gn); gn.connect(master);
-      const t0 = startAt + s.start, t1 = t0 + s.dur;
+      const t0 = startAt + sl.start, t1 = t0 + sl.dur;
       gn.gain.setValueAtTime(0, t0); gn.gain.linearRampToValueAtTime(0.33, t0 + 0.4); gn.gain.linearRampToValueAtTime(0.25, t1 - 0.3); gn.gain.linearRampToValueAtTime(0, t1 + 0.2);
       o.start(t0); o.stop(t1 + 0.3);
     }));
+  }
+  function music(ac, show, startAt) {
+    const dest = ac.createMediaStreamDestination();
+    musicInto(ac, dest, show, startAt);
     return dest.stream.getAudioTracks()[0];
   }
+  const yieldNow = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); }); // not throttled in background tabs
 
   function pickMime(withAudio) {
     const opts = withAudio
@@ -150,9 +156,9 @@ window.Studio = (() => {
   }
 
   // Record the video in real time. Resolves to {blob, mime, ext, seconds}.
-  async function render(post, account, { canvas, theme = "midnight", withMusic = true, onProgress } = {}) {
+  async function renderRealtime(post, account, { canvas, theme = "midnight", withMusic = true, onProgress, onStage } = {}) {
+    onStage && onStage("realtime");
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error("This browser can't record video. Use Chrome or Edge on a computer.");
-    await document.fonts?.ready;
     const [W, H] = SIZES[post.format] || SIZES.short;
     canvas = canvas || document.createElement("canvas"); canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d"), show = slides(post, account);
@@ -182,7 +188,70 @@ window.Studio = (() => {
     rec.stop(); await done;
     stream.getTracks().forEach(tr => tr.stop()); ac && ac.close();
     const type = (mime || "video/webm").split(";")[0];
-    return { blob: new Blob(chunks, { type }), mime: type, ext: type === "video/mp4" ? "mp4" : "webm", seconds: show.total };
+    return { blob: new Blob(chunks, { type }), mime: type, ext: type === "video/mp4" ? "mp4" : "webm", seconds: show.total, fast: false, music: !!ac };
+  }
+
+  // Fast path: draw each frame ourselves and hand it to the hardware encoder. Often several times faster than the video's length.
+  // Returns null when this browser can't do it (no H.264 encoder, or music wanted but no AAC encoder).
+  async function renderFast(post, account, { canvas, theme = "midnight", withMusic = true, onProgress, onStage } = {}) {
+    if (!(window.VideoEncoder && window.VideoFrame && window.Mp4Muxer)) return null;
+    const [W, H] = SIZES[post.format] || SIZES.short, FPS = 30;
+    let codec = null;
+    for (const c of ["avc1.640032", "avc1.640028", "avc1.4d0028"]) {
+      try { if ((await VideoEncoder.isConfigSupported({ codec: c, width: W, height: H, bitrate: 3e6, framerate: FPS })).supported) { codec = c; break; } } catch (_) {}
+    }
+    if (!codec) return null;
+    const SR = 44100; let audio = false;
+    if (withMusic) {
+      try { audio = !!(window.AudioEncoder && window.OfflineAudioContext && (await AudioEncoder.isConfigSupported({ codec: "mp4a.40.2", sampleRate: SR, numberOfChannels: 2, bitrate: 96000 })).supported); } catch (_) {}
+      if (!audio) return null; // keep the music: record in real time instead
+    }
+    canvas = canvas || document.createElement("canvas"); canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d"), show = slides(post, account);
+    const target = new Mp4Muxer.ArrayBufferTarget();
+    const muxer = new Mp4Muxer.Muxer({ target, video: { codec: "avc", width: W, height: H }, audio: audio ? { codec: "aac", sampleRate: SR, numberOfChannels: 2 } : undefined, fastStart: "in-memory", firstTimestampBehavior: "offset" });
+    let err = null;
+    if (audio) {
+      onStage && onStage("music");
+      const oac = new OfflineAudioContext(2, Math.ceil(SR * (show.total + 0.5)), SR);
+      musicInto(oac, oac.destination, show, 0.05);
+      const buf = await oac.startRendering();
+      const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => { err = e; } });
+      aenc.configure({ codec: "mp4a.40.2", sampleRate: SR, numberOfChannels: 2, bitrate: 96000 });
+      const L = buf.getChannelData(0), R = buf.getChannelData(1), CH = 4096, total = Math.min(buf.length, Math.ceil(SR * show.total));
+      for (let o = 0; o < total; o += CH) {
+        const n = Math.min(CH, total - o), data = new Float32Array(n * 2);
+        data.set(L.subarray(o, o + n), 0); data.set(R.subarray(o, o + n), n);
+        aenc.encode(new AudioData({ format: "f32-planar", sampleRate: SR, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(o / SR * 1e6), data }));
+      }
+      await aenc.flush(); aenc.close();
+      if (err) throw err;
+    }
+    onStage && onStage("frames");
+    const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { err = e; } });
+    venc.configure({ codec, width: W, height: H, bitrate: H > W ? 3e6 : 2.4e6, framerate: FPS });
+    const N = Math.ceil(show.total * FPS);
+    for (let i = 0; i < N; i++) {
+      if (err) throw err;
+      draw(ctx, W, H, Math.min(i / FPS, show.total - 0.001), show, theme, account);
+      const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+      venc.encode(frame, { keyFrame: i % 60 === 0 }); frame.close();
+      while (venc.encodeQueueSize > 6) await yieldNow();
+      if (i % 5 === 0) { onProgress && onProgress(i / N); await yieldNow(); }
+    }
+    onStage && onStage("finish");
+    await venc.flush(); venc.close();
+    if (err) throw err;
+    muxer.finalize();
+    return { blob: new Blob([target.buffer], { type: "video/mp4" }), mime: "video/mp4", ext: "mp4", seconds: show.total, fast: true, music: audio };
+  }
+
+  async function render(post, account, opts = {}) {
+    opts.onStage && opts.onStage("prepare");
+    await document.fonts?.ready;
+    try { const fast = await renderFast(post, account, opts); if (fast) return fast; }
+    catch (e) { console.warn("Fast render failed, recording in real time instead:", e); }
+    return renderRealtime(post, account, opts);
   }
 
   return { THEMES, SIZES, slides, preview, render, supportsMp4 };

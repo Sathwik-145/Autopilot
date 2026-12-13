@@ -1,8 +1,8 @@
 // Shared by the Worker (automatic writing) and the browser ("Write in Claude chat").
 export const FORMAT_GUIDE = {
   video: "a long-form YouTube video (16:9). Title up to 70 characters, description 1200–2000 characters with chapters, 15–25 tags. 10–14 scenes.",
-  short: "a YouTube Short (under 60 seconds, vertical 9:16). Hook in the first 2 seconds. Title up to 60 characters including #shorts, description up to 300 characters, 8–15 tags. 5–7 scenes.",
-  reel: "an Instagram Reel (15–60 seconds, vertical 9:16). 'title' is the first caption line (hook). 'description' is the full caption under 1800 characters with line breaks. 15–25 hashtags. 5–7 scenes.",
+  short: "a YouTube Short (under 60 seconds, vertical 9:16). Hook in the first 2 seconds. Title up to 60 characters including #shorts, description up to 300 characters, 8–15 tags. 4–6 scenes.",
+  reel: "an Instagram Reel (15–60 seconds, vertical 9:16). 'title' is the first caption line (hook). 'description' is the full caption under 1800 characters with line breaks. 15–25 hashtags. 4–6 scenes.",
   post: "an Instagram video post (4:5). 'title' is the hook line, 'description' is the caption under 1800 characters. 15–25 hashtags. 4–6 scenes."
 };
 

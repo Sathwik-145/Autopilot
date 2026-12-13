@@ -382,3 +382,17 @@ details p{margin:10px 0 0;color:var(--mut)}
 
 /* keep floating boxes above the phone tab bar (must come after the .dock rule) */
 @media(max-width:640px){.dock{bottom:84px;left:12px}.toasts{bottom:84px}.dock-body .small{font-size:12px}}
+
+/* live generation steps */
+.gen-head{display:flex;justify-content:space-between;margin:14px 0 8px;font-size:14px}.gen-head span{color:var(--mut)}
+.gen-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.gen-steps li{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:7px 0;align-items:start;font-size:14px}
+.gen-steps li b{font-weight:600}.st-note{display:block;color:var(--mut);font-size:12.5px;margin-top:1px}
+.st-i{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);margin-top:2px;position:relative}
+.st-pending{opacity:.55}
+.st-active .st-i{border-color:var(--pri);border-top-color:transparent;animation:spin .8s linear infinite}
+.st-done .st-i{background:var(--ok);border-color:var(--ok)}.st-done .st-i:after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.st-skip .st-i{border-style:dashed}.st-skip{opacity:.7}
+.st-fail .st-i{background:var(--bad);border-color:var(--bad)}.st-fail .st-note{color:var(--bad)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.st-active .st-i{animation:none}}

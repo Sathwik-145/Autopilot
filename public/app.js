@@ -749,7 +749,7 @@ function vCreate() {
     <div class="sticky">
       <div class="panel pad"><div class="stage"><canvas id="create-canvas"></canvas></div>
         <button type="button" class="btn block" id="c-make" style="margin-top:14px" ${c.busy ? "disabled" : ""}>Generate video</button>
-        <div class="bar"><span id="c-bar"></span></div><div class="small muted" id="c-msg">Recording takes as long as the video lasts. Keep this tab open.${Studio.supportsMp4() ? "" : " This browser saves WebM; use Chrome or Edge for MP4."}</div></div>
+        <div class="bar"><span id="c-bar"></span></div><div id="c-steps-wrap" aria-live="polite">${stepsHtml(c)}</div>${c.steps ? "" : `<div class="small muted">Recording needs this tab open until it finishes.</div>`}</div>
       ${resultPanel(r)}
     </div>
   </div>`;
@@ -784,33 +784,75 @@ const saveToLibrary = async (c, label) => {
   const { error } = await db.from("library_videos").insert({ account_id: c.account || null, name: label, path, url, size: c.result.blob.size }); if (error) throw error;
 };
 // One button: write the scenes if needed, show them, then record the video and save it with a label.
+const GEN_STEPS = [["write", "Writing the scenes"], ["prepare", "Laying out the slides"], ["render", "Rendering the video"], ["music", "Adding the music"], ["save", "Saving to your library"], ["done", "Finishing up"]];
+function stepsHtml(c) {
+  if (!c.steps) return "";
+  const failed = c.steps.some(s => s.state === "fail"), done = c.steps.at(-1).state === "done", secs = Math.round(((c.tEnd || Date.now()) - c.t0) / 1000);
+  return `<div class="gen-head"><b>${failed ? "Something went wrong" : done ? "All done" : "Working on it…"}</b><span>${secs} s</span></div>
+    <ol class="gen-steps">${c.steps.map(s => `<li class="st-${s.state}"><span class="st-i" aria-hidden="true"></span><div><b>${s.label}</b>${s.note || s.dur ? `<span class="st-note">${esc(s.note || "")}${s.dur && s.state === "done" ? ` · ${s.dur} s` : ""}</span>` : ""}</div></li>`).join("")}</ol>`;
+}
+function updateSteps() { const w = $("#c-steps-wrap"); if (w) w.innerHTML = stepsHtml(S.create); }
+function setStep(k, state, note) {
+  const s = S.create.steps?.find(x => x.k === k); if (!s) return;
+  if (state === "active" && s.state !== "active") s.t0 = Date.now();
+  if (state === "done" && s.t0 && !s.dur) s.dur = Math.round((Date.now() - s.t0) / 1000);
+  s.state = state; if (note !== undefined) s.note = note;
+  updateSteps();
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// One button: write the scenes if needed, show them, then make the video and save it with a label. Every step is shown as it happens.
 async function generateVideo(opts = {}) {
   const c = S.create;
   if (S.rendering) return toast("Another video is rendering. Try again in a moment.", true);
   const idea = c.idea.trim(), needsWriting = opts.quick ? (!createScenes().length || (idea && idea !== c.writtenIdea)) : (!createScenes().length || (c.writtenIdea && c.writtenIdea !== idea && idea));
+  if (needsWriting && !idea) return toast("Type your idea first, or add scenes yourself.", true);
+  c.steps = GEN_STEPS.map(([k, label]) => ({ k, label, state: "pending", note: "" })); c.t0 = Date.now(); c.tEnd = 0;
+  clearInterval(c.timer); c.timer = setInterval(updateSteps, 1000);
+  const finish = () => { clearInterval(c.timer); c.tEnd = Date.now(); };
+  const failStep = e => { const a = c.steps.find(s => s.state === "active"); if (a) { a.state = "fail"; a.note = e.message || String(e); } finish(); };
   if (needsWriting) {
-    if (!c.idea.trim()) return toast("Type your idea first, or add scenes yourself.", true);
     c.writing = true; render();
-    try { await writeScenes(); } catch (e) { fail(e); c.writing = false; render(); return; }
-    c.writing = false; render();
-    await new Promise(r => setTimeout(r, 1800)); // let the preview of the new scenes play for a moment
-  }
+    setStep("write", "active", "Asking the AI. This usually takes 5 to 20 seconds…");
+    try { await writeScenes(); } catch (e) { fail(e); failStep(e); c.writing = false; render(); return; }
+    c.writing = false; setStep("write", "done", `Wrote ${createScenes().length} scenes: “${c.title}”`); render();
+  } else setStep("write", "skip", "You already have scenes, so no AI writing was needed");
   const sc = createScenes();
-  if (!sc.length) return toast("Add at least one scene first.", true);
+  if (!sc.length) { finish(); updateSteps(); return toast("Add at least one scene first.", true); }
+  const post = { format: c.format, title: c.title || sc[0].heading, thumbnail_text: c.thumb, cta: c.cta, scenes: sc }, show = Studio.slides(post, createAccount());
+  setStep("prepare", "active", `Laying out ${plural(sc.length, "scene")} in the ${Studio.THEMES[c.theme]?.name || "chosen"} look…`);
+  await sleep(700);
+  setStep("prepare", "done", `${plural(sc.length, "scene")}, about ${Math.round(show.total)} seconds long`);
+  if (!c.music) setStep("music", "skip", "Music is turned off");
   S.rendering = true; c.busy = true; $("#c-make").disabled = true; stopPreview();
+  const tr = Date.now(); let lastPct = -1;
+  const onStage = k => {
+    if (k === "music") setStep("music", "active", "Mixing the background music…");
+    if (k === "frames") { if (c.music) setStep("music", "done", "Music is ready"); setStep("render", "active", "Drawing and encoding the video frames…"); }
+    if (k === "realtime") { setStep("render", "active", "This browser records live, so it takes as long as the video. Keep this tab open."); if (c.music) setStep("music", "active", "Recording with the music"); }
+    if (k === "finish") setStep("render", "active", "Finishing the video file…");
+  };
+  const onProgress = f => {
+    const pct = Math.round(f * 100); if (pct === lastPct) return; lastPct = pct;
+    const bar = $("#c-bar"); if (bar) bar.style.width = pct + "%";
+    const left = f > 0.05 ? Math.ceil(((Date.now() - tr) / f) * (1 - f) / 1000) : null;
+    setStep("render", "active", pct >= 90 ? `Almost done… ${pct}%` : `${pct}%${left ? ` · about ${left} s left` : ""}`);
+  };
   try {
-    const post = { format: c.format, title: c.title || sc[0].heading, thumbnail_text: c.thumb, cta: c.cta, scenes: sc };
-    const out = await Studio.render(post, createAccount(), { canvas: $("#create-canvas"), theme: c.theme, withMusic: c.music, onProgress: f => { $("#c-bar").style.width = Math.round(f * 100) + "%"; $("#c-msg").textContent = `Recording ${Math.round(f * 100)}%…`; } });
+    const out = await Studio.render(post, createAccount(), { canvas: $("#create-canvas"), theme: c.theme, withMusic: c.music, onProgress, onStage });
+    setStep("render", "done", out.fast ? "Made faster than the video's own length" : "Recorded live");
+    if (c.music) setStep("music", "done", out.music ? "Music added" : "Music added");
     if (c.result) URL.revokeObjectURL(c.result.url);
     c.result = { ...out, url: URL.createObjectURL(out.blob), saved: "" };
     if (c.autosave) {
-      $("#c-msg").textContent = "Saving to your library…";
       const label = (c.label || c.title || sc[0].heading).trim(); c.label = label;
-      try { await saveToLibrary(c, label); c.result.saved = label; await loadAll(); } catch (e) { fail(e); }
-    }
+      setStep("save", "active", `Uploading ${(out.blob.size / 1048576).toFixed(1)} MB…`);
+      try { await saveToLibrary(c, label); c.result.saved = label; await loadAll(); setStep("save", "done", `Saved as “${label}”`); }
+      catch (e) { fail(e); setStep("save", "fail", e.message || "Saving failed. Use Save to library below."); }
+    } else setStep("save", "skip", "Auto-save is off. Use Save to library below.");
+    setStep("done", "done", `Your video is ready in ${Math.round((Date.now() - c.t0) / 1000)} seconds`);
     toast("Video ready");
-  } catch (e) { fail(e); }
-  S.rendering = false; c.busy = false; render();
+  } catch (e) { fail(e); failStep(e); }
+  finish(); S.rendering = false; c.busy = false; render();
 }
 function bindResult() {
   const c = S.create; if (!c.result) return;
@@ -894,7 +936,7 @@ function vQuick() {
     <div class="sticky">
       <div class="panel pad"><div class="stage"><canvas id="create-canvas"></canvas></div>
         <button type="button" class="btn block" id="c-make" style="margin-top:14px" ${c.busy || c.writing ? "disabled" : ""}>${c.writing ? "Writing the scenes…" : "Generate video"}</button>
-        <div class="bar"><span id="c-bar"></span></div><div class="small muted" id="c-msg">Step 1 writes the scenes, step 2 records the video, step 3 saves it. Keep this tab open.</div></div>
+        <div class="bar"><span id="c-bar"></span></div><div id="c-steps-wrap" aria-live="polite">${stepsHtml(c)}</div>${c.steps ? "" : `<div class="small muted">Recording needs this tab open until it finishes.</div>`}</div>
       ${resultPanel(c.result)}
     </div>
   </div>`;
