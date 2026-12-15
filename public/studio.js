@@ -195,21 +195,24 @@ window.Studio = (() => {
   // Returns null when this browser can't do it (no H.264 encoder, or music wanted but no AAC encoder).
   async function renderFast(post, account, { canvas, theme = "midnight", withMusic = true, onProgress, onStage } = {}) {
     if (!(window.VideoEncoder && window.VideoFrame && window.Mp4Muxer)) return null;
-    const [W, H] = SIZES[post.format] || SIZES.short, FPS = 30;
+    const [W, H] = SIZES[post.format] || SIZES.short, FPS = 24;
     let codec = null;
     for (const c of ["avc1.640032", "avc1.640028", "avc1.4d0028"]) {
       try { if ((await VideoEncoder.isConfigSupported({ codec: c, width: W, height: H, bitrate: 3e6, framerate: FPS })).supported) { codec = c; break; } } catch (_) {}
     }
     if (!codec) return null;
-    const SR = 44100; let audio = false;
+    let SR = 44100, acodec = "mp4a.40.2", mcodec = "aac", audio = false;
     if (withMusic) {
-      try { audio = !!(window.AudioEncoder && window.OfflineAudioContext && (await AudioEncoder.isConfigSupported({ codec: "mp4a.40.2", sampleRate: SR, numberOfChannels: 2, bitrate: 96000 })).supported); } catch (_) {}
+      // AAC plays everywhere. If this browser can't encode it, Opus in MP4 still plays in Chrome/Edge/Firefox and keeps the music fast.
+      for (const [ac, mc, sr] of [["mp4a.40.2", "aac", 44100], ["opus", "opus", 48000]]) {
+        try { if (window.AudioEncoder && window.OfflineAudioContext && (await AudioEncoder.isConfigSupported({ codec: ac, sampleRate: sr, numberOfChannels: 2, bitrate: 96000 })).supported) { acodec = ac; mcodec = mc; SR = sr; audio = true; break; } } catch (_) {}
+      }
       if (!audio) return null; // keep the music: record in real time instead
     }
     canvas = canvas || document.createElement("canvas"); canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d"), show = slides(post, account);
     const target = new Mp4Muxer.ArrayBufferTarget();
-    const muxer = new Mp4Muxer.Muxer({ target, video: { codec: "avc", width: W, height: H }, audio: audio ? { codec: "aac", sampleRate: SR, numberOfChannels: 2 } : undefined, fastStart: "in-memory", firstTimestampBehavior: "offset" });
+    const muxer = new Mp4Muxer.Muxer({ target, video: { codec: "avc", width: W, height: H }, audio: audio ? { codec: mcodec, sampleRate: SR, numberOfChannels: 2 } : undefined, fastStart: "in-memory", firstTimestampBehavior: "offset" });
     let err = null;
     if (audio) {
       onStage && onStage("music");
@@ -217,7 +220,7 @@ window.Studio = (() => {
       musicInto(oac, oac.destination, show, 0.05);
       const buf = await oac.startRendering();
       const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => { err = e; } });
-      aenc.configure({ codec: "mp4a.40.2", sampleRate: SR, numberOfChannels: 2, bitrate: 96000 });
+      aenc.configure({ codec: acodec, sampleRate: SR, numberOfChannels: 2, bitrate: 96000 });
       const L = buf.getChannelData(0), R = buf.getChannelData(1), CH = 4096, total = Math.min(buf.length, Math.ceil(SR * show.total));
       for (let o = 0; o < total; o += CH) {
         const n = Math.min(CH, total - o), data = new Float32Array(n * 2);
